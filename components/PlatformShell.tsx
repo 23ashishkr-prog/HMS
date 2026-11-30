@@ -66,7 +66,7 @@ export default function PlatformShell({title,eyebrow,description,children,action
     <nav className="platTabs" aria-label="Platform sections">
      {TABS.map(([href,label,match])=>{
       const on=(match||(p=>p===href||p.startsWith(href+'/')))(path)
-      const text=product!=='hms'&&href==='/platform/hospitals'?(product==='smartshop'?'Shops':'Tenants'):product!=='hms'&&href==='/platform/payments'?'Revenue':label
+      const text=product!=='hms'&&href==='/platform/hospitals'?(product==='smartshop'?'Shops':product==='greynova'?'Farmer shops':'Tenants'):product!=='hms'&&href==='/platform/payments'?'Revenue':label
       return <Link key={href} href={href} className={on?'platTab on':'platTab'}>{text}</Link>
      })}
     </nav>

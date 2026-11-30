@@ -12,7 +12,7 @@ export default function HospitalsPage(){
  const {product,ready}=usePlatformProduct()
  const tail=product!=='hms'
  const label=PRODUCT_LABEL[product]
- const shop=product==='smartshop'
+ const shop=product==='smartshop'||product==='greynova'
  const[d,setD]=useState<any>(null)
  const[err,setErr]=useState('')
  const[q,setQ]=useState('')
@@ -46,7 +46,7 @@ export default function HospitalsPage(){
   <PlatformShell
    title={tail?(shop?'Shops':'Tenants'):'Hospitals'}
    eyebrow={tail?'SAAS OWNER · '+label.toUpperCase():'SAAS OWNER · TENANTS'}
-   description={tail?(shop?'Smart Shop members — plan, status, trial, expiry and subscription payments. Read-only.':'TailDesk businesses — plan, status, trial, expiry and amount. Read-only.'):'Live hospital tenants — open a hospital for payment ledger and plan/status changes.'}
+   description={tail?(product==='greynova'?'Farmer shops on Greynova (Farmers\' Community) — owner, country, status. No paid plans yet.':shop?'Smart Shop members — plan, status, trial, expiry and subscription payments. Read-only.':'TailDesk businesses — plan, status, trial, expiry and amount. Read-only.'):'Live hospital tenants — open a hospital for payment ledger and plan/status changes.'}
   >
    <TailDeskState d={d}/>
    {msg&&<p className="err">{msg}</p>}

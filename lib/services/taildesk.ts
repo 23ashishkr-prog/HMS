@@ -14,21 +14,23 @@ import {HttpError} from './core'
 const SUB_STATES = new Set(['trialing', 'active', 'past_due', 'cancelled', 'expired', 'on_hold'])
 const PAID = new Set(['captured', 'authorized', 'paid', 'succeeded'])
 
-export type Partner = 'taildesk' | 'smartshop'
+export type Partner = 'taildesk' | 'smartshop' | 'greynova'
 const partnerStore = new AsyncLocalStorage<Partner>()
 
 /** Which read-only partner product a request is for (TailDesk or Smart Shop); null means HMS itself. */
 export function partnerOf(value: unknown): Partner | null {
   const x = String(value || '').trim().toLowerCase()
-  return x === 'taildesk' || x === 'smartshop' ? x : null
+  return x === 'taildesk' || x === 'smartshop' || x === 'greynova' ? x : null
 }
 export function runPartner<T>(partner: Partner, fn: () => T): T { return partnerStore.run(partner, fn) }
 export function currentPartner(): Partner { return partnerStore.getStore() || 'taildesk' }
-export function partnerLabel(p: Partner = currentPartner()) { return p === 'smartshop' ? 'Smart Shop' : 'TailDesk' }
+export function partnerLabel(p: Partner = currentPartner()) { return p === 'smartshop' ? 'Smart Shop' : p === 'greynova' ? 'Greynova' : 'TailDesk' }
 function partnerEnv(p: Partner = currentPartner()) {
   return p === 'smartshop'
     ? {url: 'SMARTSHOP_API_URL', key: 'SMARTSHOP_PLATFORM_API_KEY'}
-    : {url: 'TAILDESK_API_URL', key: 'TAILDESK_PLATFORM_API_KEY'}
+    : p === 'greynova'
+      ? {url: 'GREYNOVA_API_URL', key: 'GREYNOVA_PLATFORM_API_KEY'}
+      : {url: 'TAILDESK_API_URL', key: 'TAILDESK_PLATFORM_API_KEY'}
 }
 
 export function isTailDeskProduct(value: unknown) {
@@ -50,7 +52,7 @@ export function taildeskCreds(): TailDeskCreds | null {
   return {base: url.origin + (path === '/' ? '' : path), key}
 }
 
-/** Owner-support calls for Smart Shop only (list shop owners / set a one-time temporary password). TailDesk stays read-only. */
+/** Owner-support calls for Smart Shop and Greynova (list shop owners / set a one-time temporary password). TailDesk stays read-only. */
 export async function partnerSend(path: string, method: 'GET' | 'POST', payload?: unknown) {
   const creds = taildeskCreds()
   if (!creds) throw new HttpError(400, `${partnerLabel()} is not configured. Set ${partnerEnv().url} and ${partnerEnv().key}.`)

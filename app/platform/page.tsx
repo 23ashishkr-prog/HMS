@@ -41,7 +41,7 @@ export default function PlatformOverview(){
   >
    <TailDeskState d={d}/>
    <div className="platStats">
-    <Link className="platStat platStatLink" href="/platform/hospitals"><b>{s.total||0}</b><small>{tail?(product==='smartshop'?'Total shops':'Total tenants'):'Total hospitals'}</small></Link>
+    <Link className="platStat platStatLink" href="/platform/hospitals"><b>{s.total||0}</b><small>{tail?(product==='smartshop'?'Total shops':product==='greynova'?'Farmer shops':'Total tenants'):'Total hospitals'}</small></Link>
     <div className="platStat"><b>{s.trial||0}</b><small>Trial</small></div>
     <div className="platStat"><b>{s.active||0}</b><small>Active (paid)</small></div>
     <div className="platStat"><b>{s.held||0}</b><small>On hold</small></div>

@@ -3,8 +3,8 @@ import {createContext,useContext,useEffect,useState,ReactNode} from 'react'
 import {dt} from '@/lib/client'
 import {formatMoney,moneyPair} from '@/lib/money'
 
-export type PlatformProduct='hms'|'taildesk'|'smartshop'
-export const PRODUCT_LABEL:Record<PlatformProduct,string>={hms:'HMS',taildesk:'TailDesk',smartshop:'Smart Shop'}
+export type PlatformProduct='hms'|'taildesk'|'smartshop'|'greynova'
+export const PRODUCT_LABEL:Record<PlatformProduct,string>={hms:'HMS',taildesk:'TailDesk',smartshop:'Smart Shop',greynova:'Greynova'}
 const KEY='hms.platform.product'
 
 type Ctx={product:PlatformProduct;ready:boolean;setProduct:(p:PlatformProduct)=>void}
@@ -13,9 +13,9 @@ const C=createContext<Ctx>({product:'hms',ready:false,setProduct:()=>{}})
 function stored():PlatformProduct{
  if(typeof window==='undefined')return 'hms'
  const q=new URLSearchParams(window.location.search).get('product')
- if(q==='taildesk'||q==='smartshop'||q==='hms')return q
+ if(q==='taildesk'||q==='smartshop'||q==='greynova'||q==='hms')return q
  const k=localStorage.getItem(KEY)
- return k==='taildesk'||k==='smartshop'?k:'hms'
+ return k==='taildesk'||k==='smartshop'||k==='greynova'?k:'hms'
 }
 
 export function PlatformProductProvider({children}:{children:ReactNode}){
@@ -46,6 +46,7 @@ export function ProductSwitch(){
   <button type="button" className={product==='hms'?'on':''} aria-pressed={product==='hms'} onClick={()=>setProduct('hms')}>HMS</button>
   <button type="button" className={product==='taildesk'?'on':''} aria-pressed={product==='taildesk'} onClick={()=>setProduct('taildesk')}>TailDesk</button>
   <button type="button" className={product==='smartshop'?'on':''} aria-pressed={product==='smartshop'} onClick={()=>setProduct('smartshop')}>Smart Shop</button>
+  <button type="button" className={product==='greynova'?'on':''} aria-pressed={product==='greynova'} onClick={()=>setProduct('greynova')}>Greynova</button>
  </div>
 }
 
@@ -80,7 +81,7 @@ export function TailDeskState({d}:{d:any}){
 export function HmsOnlyNote(){
  const {product}=usePlatformProduct()
  if(product==='hms')return null
- return <div className="platNote"><b>This page is HMS.</b> Gateway settings, incidents and leads stay in the HMS database. Use the HMS | TailDesk | Smart Shop switch for each product’s tenants, subscriptions, revenue and events.</div>
+ return <div className="platNote"><b>This page is HMS.</b> Gateway settings, incidents and leads stay in the HMS database. Use the HMS | TailDesk | Smart Shop | Greynova switch for each product’s tenants, subscriptions, revenue and events.</div>
 }
 
 export function PlatformEvents({events}:{events:any[]}){

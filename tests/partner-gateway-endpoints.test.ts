@@ -41,3 +41,12 @@ test('both endpoints require a partner key, return no-store, and the mailbox is 
   assert.match(read('app/api/platform/v1/email/route.ts'),/'Smart Shop'/)
   assert.doesNotMatch(read('app/api/platform/v1/razorpay/route.ts'),/req\.json|searchParams/)
 })
+
+test('Greynova is recognised only by its own key',()=>{
+  const prev=process.env.GREYNOVA_PLATFORM_API_KEY
+  process.env.GREYNOVA_PLATFORM_API_KEY='gn_key_0123456789abcdef'
+  try{
+    assert.equal(partnerFromRequest(req({authorization:'Bearer gn_key_0123456789abcdef'})),'greynova')
+    assert.equal(partnerFromRequest(req({authorization:'Bearer gn_key_0123456789abcdeX'})),null)
+  }finally{if(prev===undefined)delete process.env.GREYNOVA_PLATFORM_API_KEY;else process.env.GREYNOVA_PLATFORM_API_KEY=prev}
+})

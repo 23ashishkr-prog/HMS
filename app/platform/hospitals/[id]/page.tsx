@@ -16,11 +16,12 @@ export default function HospitalDetail(){
  const[d,setD]=useState<any>(null)
  const[err,setErr]=useState('')
  const[msg,setMsg]=useState('');const[ok,setOk]=useState('')
+ const owners=product==='smartshop'||product==='greynova'
  const[admins,setAdmins]=useState<any[]>([])
  const[tempPw,setTempPw]=useState<any>(null)
  const[resetBusy,setResetBusy]=useState(false)
  const load=()=>call(productPath(product,'/api/platform/hospitals/'+id)).then(setD).catch((e:any)=>setErr(e.message))
- const loadAdmins=()=>{if(tail&&product!=='smartshop')return;call(productPath(product,'/api/platform/hospitals/'+id+'/reset-admin-password')).then((r:any)=>setAdmins(r.admins||[])).catch(()=>{})}
+ const loadAdmins=()=>{if(tail&&!owners)return;call(productPath(product,'/api/platform/hospitals/'+id+'/reset-admin-password')).then((r:any)=>setAdmins(r.admins||[])).catch(()=>{})}
  useEffect(()=>{if(!ready||!id)return;setD(null);setErr('');load();loadAdmins()},[id,ready,product])
 
  if(err&&!d)return <PlatformSignIn title="Hospital" hint="Sign in as platform owner, then open this hospital again."/>
@@ -47,8 +48,8 @@ export default function HospitalDetail(){
     <div className="platStat"><b>{dt(h.trial_started_at)||dt(h.created_at)}</b><small>Trial start</small></div>
     <div className="platStat"><b>{h.sub_status==='trialing'?trialLeft(h.trial_ends_at):'—'}</b><small>Trial days left</small></div>
     <div className="platStat"><b>{dt(h.current_period_end)||dt(h.trial_ends_at)}</b><small>Expiry / trial end</small></div>
-    <div className="platStat"><b>{h.users}</b><small>{product==='smartshop'?'Staff':'Users'}</small></div>
-    {product!=='smartshop'&&<div className="platStat"><b>{h.patients}</b><small>Patients</small></div>}
+    <div className="platStat"><b>{h.users}</b><small>{owners?'Staff':'Users'}</small></div>
+    {!owners&&<div className="platStat"><b>{h.patients}</b><small>Patients</small></div>}
     <div className="platStat"><b>{h.billing_period||'—'}</b><small>Billing period</small></div>
     <div className="platStat"><b>{h.provider||'—'}</b><small>Provider</small></div>
     <div className="platStat"><b><MoneyCell row={h}/></b><small>{(h.currency||'INR')} · INR equivalent</small></div>
@@ -107,9 +108,9 @@ export default function HospitalDetail(){
     <PlatformEvents events={d.events||[]}/>
    </section>
 
-   {(!tail||product==='smartshop')&&<section id="reset-admin" className="panel modulePanel" style={{marginTop:24}}>
-    <h2>{product==='smartshop'?'Reset shop owner password':'Reset hospital admin password'}</h2>
-    <p className="muted"><small>Sets a temporary password for the owner of <b>this</b> {product==='smartshop'?'shop':'hospital'} only. Shown once below — copy it and share privately. They must change it at next login. The password is never e-mailed from this screen and is not written to audit logs.</small></p>
+   {(!tail||owners)&&<section id="reset-admin" className="panel modulePanel" style={{marginTop:24}}>
+    <h2>{product==='greynova'?'Help farmer log in (one-time PIN)':product==='smartshop'?'Reset shop owner password':'Reset hospital admin password'}</h2>
+    {product==='greynova'?<p className="muted"><small>Farmers log in with an e-mail code. If they lost access, this sets a one-time 6-digit PIN for phone + PIN login on <b>this</b> farmer shop. Shown once below — share it privately.</small></p>:<p className="muted"><small>Sets a temporary password for the owner of <b>this</b> {product==='smartshop'?'shop':'hospital'} only. Shown once below — copy it and share privately. They must change it at next login. The password is never e-mailed from this screen and is not written to audit logs.</small></p>}
     {(admins.length?admins:[{id:'',email:h.admin_email,full_name:h.admin_name||'Primary admin',active:true}]).map((a:any)=>(
      <div key={a.id||'primary'} className="actionRow" style={{marginBottom:8,alignItems:'center'}}>
       <div style={{flex:1}}><b>{a.full_name||a.name||'—'}</b><br/><small>{a.email||'—'}</small>{a.must_change_password&&<> · <small className="muted">temp password pending</small></>}{a.active===false&&<> · <small className="err">inactive</small></>}</div>
@@ -131,7 +132,7 @@ export default function HospitalDetail(){
        <code id="plat-temp-pw">{tempPw.temporaryPassword}</code>
        <button type="button" className="chip" onClick={()=>{navigator.clipboard?.writeText(tempPw.temporaryPassword);setMsg('Copied temporary password')}}>Copy</button>
       </div>
-      <p className="muted"><small>{product==='smartshop'?'Shop login page':'Hospital code'}: <code>{product==='smartshop'?(tempPw.loginUrl||tempPw.hospitalCode):tempPw.hospitalCode}</code> · Login e-mail: <code>{tempPw.email}</code></small></p>
+      <p className="muted"><small>{owners?'Shop login page':'Hospital code'}: <code>{owners?(tempPw.loginUrl||tempPw.hospitalCode):tempPw.hospitalCode}</code> · Login e-mail: <code>{tempPw.email}</code></small></p>
      </div>
     )}
    </section>}
