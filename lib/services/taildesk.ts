@@ -24,7 +24,7 @@ export function partnerOf(value: unknown): Partner | null {
 }
 export function runPartner<T>(partner: Partner, fn: () => T): T { return partnerStore.run(partner, fn) }
 export function currentPartner(): Partner { return partnerStore.getStore() || 'taildesk' }
-export function partnerLabel(p: Partner = currentPartner()) { return p === 'smartshop' ? 'Smart Shop' : p === 'greynova' ? 'Greynova' : 'TailDesk' }
+export function partnerLabel(p: Partner = currentPartner()) { return p === 'smartshop' ? 'Smart Shop' : p === 'greynova' ? "Farmers' Community" : 'TailDesk' }
 function partnerEnv(p: Partner = currentPartner()) {
   return p === 'smartshop'
     ? {url: 'SMARTSHOP_API_URL', key: 'SMARTSHOP_PLATFORM_API_KEY'}

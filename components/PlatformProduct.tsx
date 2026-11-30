@@ -4,7 +4,7 @@ import {dt} from '@/lib/client'
 import {formatMoney,moneyPair} from '@/lib/money'
 
 export type PlatformProduct='hms'|'taildesk'|'smartshop'|'greynova'
-export const PRODUCT_LABEL:Record<PlatformProduct,string>={hms:'HMS',taildesk:'TailDesk',smartshop:'Smart Shop',greynova:'Greynova'}
+export const PRODUCT_LABEL:Record<PlatformProduct,string>={hms:'HMS',taildesk:'TailDesk',smartshop:'Smart Shop',greynova:"Farmers' Community"}
 const KEY='hms.platform.product'
 
 type Ctx={product:PlatformProduct;ready:boolean;setProduct:(p:PlatformProduct)=>void}
@@ -46,7 +46,7 @@ export function ProductSwitch(){
   <button type="button" className={product==='hms'?'on':''} aria-pressed={product==='hms'} onClick={()=>setProduct('hms')}>HMS</button>
   <button type="button" className={product==='taildesk'?'on':''} aria-pressed={product==='taildesk'} onClick={()=>setProduct('taildesk')}>TailDesk</button>
   <button type="button" className={product==='smartshop'?'on':''} aria-pressed={product==='smartshop'} onClick={()=>setProduct('smartshop')}>Smart Shop</button>
-  <button type="button" className={product==='greynova'?'on':''} aria-pressed={product==='greynova'} onClick={()=>setProduct('greynova')}>Greynova</button>
+  <button type="button" className={product==='greynova'?'on':''} aria-pressed={product==='greynova'} onClick={()=>setProduct('greynova')}>Farmers' Community</button>
  </div>
 }
 
@@ -81,7 +81,7 @@ export function TailDeskState({d}:{d:any}){
 export function HmsOnlyNote(){
  const {product}=usePlatformProduct()
  if(product==='hms')return null
- return <div className="platNote"><b>This page is HMS.</b> Gateway settings, incidents and leads stay in the HMS database. Use the HMS | TailDesk | Smart Shop | Greynova switch for each product’s tenants, subscriptions, revenue and events.</div>
+ return <div className="platNote"><b>This page is HMS.</b> Gateway settings, incidents and leads stay in the HMS database. Use the HMS | TailDesk | Smart Shop | Farmers' Community switch for each product’s tenants, subscriptions, revenue and events.</div>
 }
 
 export function PlatformEvents({events}:{events:any[]}){

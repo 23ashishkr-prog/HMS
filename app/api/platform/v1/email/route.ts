@@ -4,7 +4,7 @@ import {getTaildeskEmail} from '@/lib/services/platformEmail'
 import {partnerFromRequest} from '@/lib/services/partnerKeys'
 import type {Db} from '@/lib/services/core'
 export const runtime='nodejs';export const dynamic='force-dynamic'
-/** TailDesk, Smart Shop and Greynova (Farmers' Community) send their own e-mail (sign-up codes, reminders) with the mailbox set in Platform → Settings.
+/** TailDesk, Smart Shop and Farmers' Community send their own e-mail (sign-up codes, reminders) with the mailbox set in Platform → Settings.
  *  Only those servers may read it, each with its own shared platform key. */
 export async function GET(req:Request){
  const who=partnerFromRequest(req)
