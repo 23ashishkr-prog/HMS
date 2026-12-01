@@ -14,6 +14,8 @@ test('eMAR: scheduled doses, charting, overdue, stop; vitals, intake/output bala
  const o=await addMedOrder(db,doc,a.id,{medicine:'Inj Ceftriaxone 1 g',dose:'1 g',route:'IV',frequency:'BD',startsOn:day,days:5})
  assert.deepEqual(o.times,['09:00','21:00']);assert.equal(o.ends_on instanceof Date?o.ends_on.toISOString().slice(0,10):String(o.ends_on).slice(0,10),'2026-11-14')
  const sos=await addMedOrder(db,doc,a.id,{medicine:'Tab Paracetamol 650',frequency:'SOS',startsOn:day})
+ // The test day is fixed; the orders were written before it (doses due before the order time show as not due).
+ await db.query("update ipd_med_orders set ordered_at='2026-11-09T00:00:00Z' where admission_id=$1",[a.id])
  // 11:00 IST: 09:00 dose is overdue (>1h late), 21:00 is later
  let m=await mar(db,nurse,a.id,day,istToUtc(day,11*60));let row:any=m.orders.find((x:any)=>x.id===o.id)
  assert.deepEqual(row.doses.map((d:any)=>[d.time,d.status]),[['09:00','overdue'],['21:00','upcoming']]);assert.equal(m.overdue,1)

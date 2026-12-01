@@ -1,8 +1,8 @@
 'use client'
 import {Suspense,useEffect,useState} from 'react';import {useParams,useSearchParams} from 'next/navigation';import Link from 'next/link'
 import ModuleShell from '@/components/ModuleShell';import AutoMsg from '@/components/AutoMsg';import {Tabs} from '@/components/Tabs';import {call,formObj,dt,me as whoAmI} from '@/lib/client'
-const ST:Record<string,string>={given:'Given',held:'Held',refused:'Refused',missed:'Missed',due:'Due now',overdue:'Overdue',upcoming:'Later'}
-const CUE:Record<string,string>={given:'cue-done',held:'cue-wait',refused:'cue-attn',missed:'cue-attn',due:'cue-wait',overdue:'cue-attn',upcoming:''}
+const ST:Record<string,string>={given:'Given',held:'Held',refused:'Refused',missed:'Missed',due:'Due now',overdue:'Overdue',upcoming:'Later',not_due:'Before order'}
+const CUE:Record<string,string>={given:'cue-done',held:'cue-wait',refused:'cue-attn',missed:'cue-attn',due:'cue-wait',overdue:'cue-attn',upcoming:'',not_due:''}
 const tm=(s:string)=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 function Chart(){const {id}=useParams<{id:string}>();const sp=useSearchParams();const tab=['meds','vitals','io','notes'].includes(sp.get('tab')||'')?sp.get('tab')!:'meds'
  const[x,setX]=useState<any>(null),[me,setMe]=useState<any>(null),[msg,setMsg]=useState(''),[dose,setDose]=useState<any>(null)

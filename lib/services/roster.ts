@@ -24,7 +24,9 @@ export async function roster(db:Db,ctx:Ctx,o:{role?:string;now?:Date}={}){if(ctx
  const av=(await db.query("select doctor_user_id uid,day_of_week \"day\",to_char(start_time,'HH24:MI') start,to_char(end_time,'HH24:MI') \"end\",shift_name shift,slot_minutes \"slotMinutes\" from doctor_availability where hospital_id=$1 and active and doctor_user_id=any($2) order by day_of_week,start_time",[ctx.hospitalId,ids])).rows
  const lv=(await db.query("select id,doctor_user_id uid,start_at,end_at,reason,leave_type from doctor_time_off where hospital_id=$1 and doctor_user_id=any($2) and end_at>$3 and start_at<$4 order by start_at",[ctx.hospitalId,ids,istToUtc(weekStart,0),istToUtc(addDays(weekStart,35),0)])).rows
  const by=(rows:any[])=>{const m=new Map<string,any[]>();for(const r of rows){const a=m.get(r.uid)||[];a.push(r);m.set(r.uid,a)}return m};const avBy=by(av),lvBy=by(lv)
- const out=staff.map((u:any)=>{const shifts:Shift[]=(avBy.get(u.id)||[]).map(({uid,...s}:any)=>s);const leaves=(lvBy.get(u.id)||[]).map(({uid,...l}:any)=>l)
+ // Leave reasons are private: only the admin and the staff member see them; others see the type and dates.
+ const seeWhy=(id:string)=>ctx.role==='admin'||ctx.userId===id
+ const out=staff.map((u:any)=>{const shifts:Shift[]=(avBy.get(u.id)||[]).map(({uid,...s}:any)=>s);const leaves=(lvBy.get(u.id)||[]).map(({uid,...l}:any)=>seeWhy(u.id)?l:{...l,reason:null})
   const leaveNow=leaves.find((l:any)=>new Date(l.start_at)<=now&&new Date(l.end_at)>now)
   const occ=occurrences(shifts,today,8).filter(x=>x.end>now&&!leaves.some((l:any)=>new Date(l.start_at)<x.end&&new Date(l.end_at)>x.start)).sort((a,b)=>+a.start-+b.start)
   const cur=occ.find(x=>x.start<=now),next=occ.find(x=>x.start>now)
@@ -50,7 +52,9 @@ export async function saveShifts(db:Db,ctx:Ctx,userId:string,shifts:Shift[]){con
  if(u.role==='doctor')for(let i=0;i<shifts.length;i++)if(names[i])await db.query('update doctor_availability set shift_name=$4 where hospital_id=$1 and doctor_user_id=$2 and day_of_week=$3 and start_time=$5',[ctx.hospitalId,u.id,Number(shifts[i].day),names[i],shifts[i].start])
  return {ok:true}}
 
-export async function addStaffLeave(db:Db,ctx:Ctx,userId:string,b:any){const u=await staffMember(db,ctx,userId);canEdit(ctx,u);const type=opt(b.leaveType)||'leave';if(!LEAVE_TYPES.includes(type as any))throw new HttpError(400,'Unknown leave type.')
+export async function addStaffLeave(db:Db,ctx:Ctx,userId:string,b:any){const u=await staffMember(db,ctx,userId);if(!(ctx.role!=='patient'&&ctx.userId===u.id))canEdit(ctx,u) // anyone can put in their own leave
+ const type=opt(b.leaveType)||'leave';if(!LEAVE_TYPES.includes(type as any))throw new HttpError(400,'Unknown leave type.')
+ {const s=String(b.startDate||''),e=String(b.endDate||b.startDate||'');if(/^\d{4}-\d{2}-\d{2}$/.test(s)&&/^\d{4}-\d{2}-\d{2}$/.test(e)){const clash=(await db.query("select to_char(start_at at time zone 'Asia/Kolkata','YYYY-MM-DD') f,to_char((end_at - interval '1 minute') at time zone 'Asia/Kolkata','YYYY-MM-DD') t from doctor_time_off where hospital_id=$1 and doctor_user_id=$2 and start_at<$4 and end_at>$3 limit 1",[ctx.hospitalId,u.id,istToUtc(s,0),istToUtc(e<s?s:e,1440)])).rows[0];if(clash)throw new HttpError(409,`${u.full_name} already has leave ${clash.f===clash.t?'on '+clash.f:'from '+clash.f+' to '+clash.t}.`)}}
  if(u.role==='doctor'){const r=await addLeave(db,ctx,u.id,{startDate:b.startDate,endDate:b.endDate,reason:opt(b.reason)||type.replace('_',' ')});await db.query('update doctor_time_off set leave_type=$2 where id=$1',[r.id,type]);return r}
  if(!/^\d{4}-\d{2}-\d{2}$/.test(b.startDate||''))throw new HttpError(400,'Pick a start date.');const end=/^\d{4}-\d{2}-\d{2}$/.test(b.endDate||'')?b.endDate:b.startDate;if(end<b.startDate)throw new HttpError(400,'End date is before start date.')
  const r=(await db.query('insert into doctor_time_off(hospital_id,doctor_user_id,start_at,end_at,reason,leave_type,created_by) values($1,$2,$3,$4,$5,$6,$7) returning id',[ctx.hospitalId,u.id,istToUtc(b.startDate,0),istToUtc(end,1440),String(opt(b.reason)||type.replace('_',' ')).slice(0,120),type,ctx.userId])).rows[0]

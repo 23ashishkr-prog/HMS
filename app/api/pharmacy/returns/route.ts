@@ -1,0 +1,4 @@
+import {api,body,qs} from '@/lib/api';export const runtime='nodejs';export const dynamic='force-dynamic';import {batchList,returnFromPatient,writeOff} from '@/lib/services/pharmacy';import {tx} from '@/lib/services/auth';import {getDb} from '@/lib/db';import {HttpError} from '@/lib/services/core'
+/** Batches (incl. expired) with recent returns; POST action=patient (medicine handed back) or action=writeoff (expired, damaged, to supplier). */
+export const GET=api(async(c,db,r)=>batchList(db,c,qs(r,'medicineId')||undefined),{module:'pharmacy',path:'/pharmacy'})
+export const POST=api(async(c,db,r)=>{const b=await body(r);if(b.action==='patient')return tx(getDb(),t=>returnFromPatient(t,c,b.itemId,b));if(b.action==='writeoff')return {return:await tx(getDb(),t=>writeOff(t,c,b))};throw new HttpError(400,'Unknown action.')},{module:'pharmacy',path:'/pharmacy',idempotent:true})
