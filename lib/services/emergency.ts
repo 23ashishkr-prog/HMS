@@ -19,11 +19,12 @@ async function visit(db:Db,ctx:Ctx,id:string,needOpen=true){const v=(await db.qu
 /** Quick registration. Existing patient by id; a known new patient by name; or an unknown patient with a temporary name ("Unknown Male ~40"). */
 export async function registerVisit(db:Db,ctx:Ctx,b:any){requireRole(ctx,[...ER]);const desk={...ctx,role:'reception' as const}
  let p:any,unknown=false,temp:string|null=null
+ const mode=opt(b.arrivalMode)||'walk_in';if(!(ARRIVAL as readonly string[]).includes(mode))throw new HttpError(400,'Unknown arrival mode.')
  if(b.patientId)p=await assertPatient(db,ctx,b.patientId)
  else if(b.unknown===true||b.unknown==='true'||b.unknown==='on'){unknown=true;const g=['Male','Female','Other'].includes(b.gender)?b.gender:null;const age=num(b.approxAge,'Approximate age');temp=opt(b.tempName)||`Unknown ${g||'Person'}${age!=null?' ~'+age:''}`;p=await registerPatient(db,desk,{fullName:temp,gender:g,confirmNotDuplicate:true})}
  else p=await registerPatient(db,desk,{fullName:required(b.fullName,'Patient name (or tick Unknown)'),mobile:b.mobile,gender:b.gender,dateOfBirth:b.dateOfBirth,confirmNotDuplicate:b.confirmNotDuplicate})
  const open=(await db.query('select visit_no from er_visits where patient_id=$1 and hospital_id=$2 and disposition is null',[p.id,ctx.hospitalId])).rows[0];if(open)throw new HttpError(409,'This patient is already on the ER board ('+open.visit_no+').')
- const mode=opt(b.arrivalMode)||'walk_in';if(!(ARRIVAL as readonly string[]).includes(mode))throw new HttpError(400,'Unknown arrival mode.')
+
  const arrived=at(b.arrivedAt,'Arrival time')||new Date();const y=istDate(arrived).slice(0,4)
  const no=`${await uhidPrefix(db,ctx.hospitalId)}/ER/${y}/${String(await nextCounter(db,ctx.hospitalId,'er_visit',y)).padStart(5,'0')}`
  const doc=b.doctorId?(await assertDoctor(db,ctx,b.doctorId)).id:null

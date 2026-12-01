@@ -14,4 +14,4 @@ export const POST=api(async(c,db,req,p)=>{
   hospitalId:c.hospitalId,orderId,paymentId,signatureOk:true,userId:c.userId,raw:b,
  })
  return getInvoice(db,c,p.id)
-},{module:'billing',idempotent:true})
+},{module:'billing',path:'/billing',idempotent:true})
