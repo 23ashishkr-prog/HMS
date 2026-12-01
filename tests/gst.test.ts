@@ -35,7 +35,7 @@ test('GST: medicines taxed out of MRP, services exempt; B2B e-invoice, IRN, Tall
  const r18=g.byRate.find(r=>r.rate===18)!;assert.equal(r18.taxable,100);assert.equal(r18.cgst,9);assert.equal(r18.sgst,9)
  assert.equal(g.byRate.find(r=>r.rate===0)!.taxable,500)
  // discount is shared across lines; totals still add up to the bill
- await setDiscount(db,bill,inv.id,{discount:82.8})
+ await setDiscount(db,bill,inv.id,{discount:82.8,reason:'Corporate tie-up'})
  g=await gstBreakup(db,inv.id);assert.equal(g.totals.invoice,745.2);assert.ok(Math.abs(g.totals.taxable+g.totals.tax-745.2)<0.02)
  // B2B buyer in another state -> IGST and an e-invoice
  await assert.rejects(setBuyer(db,bill,inv.id,{gstin:'BAD'}),(e:any)=>e.status===400)

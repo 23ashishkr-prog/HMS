@@ -6,4 +6,4 @@ export const POST=api(async(c,db,r,p)=>{
  try{b=await body(r)}catch{b={}}
  const amount=b?.amount==null||b?.amount===''?null:Number(b.amount)
  return createInvoiceGatewayOrder(db,c,p.id,amount)
-},{module:'billing',idempotent:true})
+},{module:'billing',path:'/billing',idempotent:true})

@@ -1,4 +1,6 @@
-import {Pool} from 'pg'
+import {Pool,types} from 'pg'
+// DATE (oid 1082) as the plain 'YYYY-MM-DD' string: parsing it as a local-midnight JS Date shifts it a day on non-UTC servers.
+types.setTypeParser(1082,(s:string)=>s)
 const globalForDb=globalThis as unknown as {hmsPool?:Pool}
 /** Errors worth one more try: serialization/deadlock, admin shutdown, connection drops (Neon/Supabase cold starts). */
 export const TRANSIENT=new Set(['40001','40P01','57P01','57P02','57P03','08000','08003','08006','08001','53300'])

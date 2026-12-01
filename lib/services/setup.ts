@@ -11,11 +11,11 @@ export const DEFAULT_SESSIONS=[{start:'09:00',end:'13:00'},{start:'17:00',end:'2
 export async function setupStatus(db:Db,ctx:Ctx){requireRole(ctx,['admin']);const h=ctx.hospitalId;const r=(await db.query(`select h.address,h.gstin,h.contact_phone phone,
  (select count(*)::int from service_catalog where hospital_id=$1 and category='consultation' and active) consult,(select count(*)::int from service_catalog where hospital_id=$1 and active) services,
  (select count(*)::int from departments where hospital_id=$1) depts,(select count(distinct role)::int from users where hospital_id=$1 and active and role<>'admin') roles,
- (select count(*)::int from users where hospital_id=$1 and role='doctor' and active) doctors,(select count(distinct a.doctor_user_id)::int from doctor_availability a join users u on u.id=a.doctor_user_id where a.hospital_id=$1 and u.active) scheduled,
+ (select count(*)::int from users where hospital_id=$1 and role='doctor' and active) doctors,(select count(distinct a.doctor_user_id)::int from doctor_availability a join users u on u.id=a.doctor_user_id where a.hospital_id=$1 and u.active and u.role='doctor') scheduled,
  (select count(*)::int from beds where hospital_id=$1 and active) beds,(select count(*)::int from medicines where hospital_id=$1) meds,
  (select count(*)::int from hospital_integrations where hospital_id=$1 and kind in('whatsapp','email') and status in('connected','configured')) integ,
  h.self_checkin_enabled or h.public_booking_enabled selfsvc from hospitals h where h.id=$1`,[h])).rows[0]
- const steps=[{id:'profile',title:'Hospital profile',detail:'Address, phone and GSTIN print on invoices',done:!!(r.address&&r.phone),href:'/admin/hospital-profile'},
+ const steps=[{id:'profile',title:'Hospital profile',detail:'Address, phone and GSTIN (if registered) print on invoices',done:!!(r.address&&r.phone),href:'/admin/settings?tab=hospital'},
   {id:'services',title:'Services & prices',detail:`${r.services} services (${r.consult} consultation)`,done:r.consult>0&&r.services>=5,href:'/admin/settings',defaults:'services'},
   {id:'departments',title:'Departments',detail:`${r.depts} departments`,done:r.depts>0,href:'/admin/import',defaults:'departments'},
   {id:'users',title:'Staff accounts',detail:`${r.roles} of 6 staff roles have a user`,done:r.roles>=3,href:'/admin/settings?tab=users'},
