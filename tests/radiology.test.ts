@@ -24,7 +24,7 @@ test('radiology: schedule → safety → acquire → report (critical alerts doc
  let wl=await radiologyWorklist(db,tech,{status:'new'});assert.equal(wl.length,1);assert.equal(wl[0].modality,'ct');assert.equal(wl[0].study_status,'new')
  assert.equal((await radiologyWorklist(db,tech,{status:'new',modality:'mri'})).length,0);await assert.rejects(radiologyWorklist(db,rec,{}),rej(403));await assert.rejects(radiologyWorklist(db,tech,{status:'bogus'}),rej(400))
  // schedule with contrast: creatinine high and pregnancy unknown → acquire blocked
- let s=await radiologyAction(db,tech,o.id,{action:'schedule',bodyPart:'Brain',scheduledAt:'2026-11-09T10:30:00+05:30',room:'CT-1',contrast:true,contrastAgent:'Iohexol',allergyStatus:'none',creatinine:'2.2'})
+ let s=await radiologyAction(db,tech,o.id,{action:'schedule',bodyPart:'Brain',scheduledAt:new Date(Date.now()+86400e3).toISOString(),room:'CT-1',contrast:true,contrastAgent:'Iohexol',allergyStatus:'none',creatinine:'2.2'})
  assert.equal(s.study_status,'scheduled');assert.match(s.accession_no,/^R\d{10}$/);assert.ok(s.issues.length>=2);assert.equal((await radiologyWorklist(db,tech,{status:'scheduled',modality:'ct'})).length,1)
  await assert.rejects(radiologyAction(db,tech,o.id,{action:'acquire'}),(e:any)=>e.status===409&&/Safety check/.test(e.message))
  await assert.rejects(radiologyAction(db,tech,o.id,{action:'schedule',overrideReason:'urgent stroke'}),rej(403),'technician cannot override')

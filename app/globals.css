@@ -1594,3 +1594,13 @@ html body header.top button.mBrand:not(#_){text-align:left;background:transparen
 .allergyBanner{margin:6px 0 10px;padding:8px 12px;border-radius:10px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;font-size:14px}
 /* Appointments: the day's bookings with Move / Cancel. */
 .apList{margin-top:12px}.apList h4{margin:0 0 6px;font-size:14px}.apRow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line,#e5e7eb)}.apRow small{color:var(--muted,#64748b)}.apActs{display:flex;gap:6px}
+/* Lab: per-field result entry and flagged values */
+.labVals{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-bottom:6px}
+.labVals label{display:flex;flex-direction:column;font-size:12px;gap:2px}
+.labVals label span{display:flex;align-items:center;gap:4px}
+.labVals input{min-width:0;width:100%}
+.labRes{list-style:none;margin:0;padding:0;font-size:13px}
+.labRes li.abn{color:var(--danger,#c0392b)}
+.labTat{margin-top:12px}
+/* Phone: the floating help button must not sit on top of the last quick action (e.g. Bills) or the last row of a page. */
+@media (max-width:767px){html body .wQuick{padding-right:64px}html body main{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}}

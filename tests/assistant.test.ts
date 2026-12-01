@@ -28,7 +28,7 @@ test('assistant: role-filtered sections, actions, audit, public status, tenant i
  const b=await autoBill(db,bill,p.id);await recordPayment(db,bill,b.invoiceId,{amount:b.balance,mode:'cash'})
  const o=(await db.query('select id from diagnostic_orders')).rows[0];await advanceOrder(db,lab,o.id,{action:'collect'});await advanceOrder(db,lab,o.id,{action:'result',resultText:'ok'})
  r=await assistantLookup(db,ph,p.uhid);assert.equal(r.journey.stage,'pharmacy_pending');assert.equal(r.sections.demographics.allergies,'Sulfa')
- await dispense(db,ph,(await db.query('select id from prescriptions')).rows[0].id,{});r=await assistantLookup(db,admin,p.uhid);assert.equal(r.journey.stage,'done')
+ await dispense(db,ph,(await db.query('select id from prescriptions')).rows[0].id,{close:true,closeNote:'Bought outside'});r=await assistantLookup(db,admin,p.uhid);assert.equal(r.journey.stage,'done')
  assert.ok((await db.query("select count(*)::int n from audit_log where action='assistant_lookup'")).rows[0].n>=7)
  const other=await tenant(db,'Other Hosp');const oRec=await other.mk('reception','O');assert.deepEqual((await assistantLookup(db,oRec,p.uhid)).matches,[]);assert.deepEqual((await assistantLookup(db,oRec,'9876500011')).matches,[])
  await assert.rejects(publicStatus(db,{hospitalCode:other.h.code,id:p.uhid,phone:'9876500011'}),(x:any)=>x.status===404)

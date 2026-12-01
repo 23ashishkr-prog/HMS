@@ -1,0 +1,32 @@
+/** Lab report PDF (pdf-lib, standard fonts), laid out like the invoice: letterhead, patient, sample, a table of
+ *  values with units, reference range and H/L/critical flag, then who entered and who verified the result.
+ *  Staff can print any result; the patient's signed link only works once the result is verified. */
+import {PDFDocument,StandardFonts,rgb} from 'pdf-lib'
+import {Ctx,Db,HttpError,requireRole} from './core'
+import {signLink,verifyLink,appUrl} from './notify'
+const ascii=(s:any)=>String(s??'').replace(/[–—]/g,'-').replace(/µ/g,'u').replace(/[^\x20-\x7E]/g,'')
+const istDate=(d:any)=>d?new Date(new Date(d).getTime()+330*60000).toISOString().slice(0,16).replace('T',' '):'-'
+const FLAG:Record<string,string>={normal:'',low:'L',high:'H',critical_low:'LL (critical)',critical_high:'HH (critical)'}
+async function load(db:Db,hid:string,id:string){const o=(await db.query(`select o.*,p.full_name,p.uhid,p.gender,p.date_of_birth,p.mobile,h.name hospital_name,h.address hospital_address,h.contact_phone,d.full_name doctor_name,r.full_name resulted_by_name,v.full_name verified_by_name,c.full_name collected_by_name
+ from diagnostic_orders o join patients p on p.id=o.patient_id join hospitals h on h.id=o.hospital_id join users d on d.id=o.ordered_by left join users r on r.id=o.resulted_by left join users v on v.id=o.verified_by left join users c on c.id=o.collected_by where o.id=$1 and o.hospital_id=$2`,[id,hid])).rows[0]
+ if(!o)throw new HttpError(404,'Order not found.');const values=(await db.query('select name,value,unit,ref_low,ref_high,flag from lab_result_values where order_id=$1 order by created_at',[id])).rows;return {o,values}}
+export async function labReportPdf(data:{o:any;values:any[]}):Promise<Uint8Array>{const {o,values}=data;if(o.status!=='completed')throw new HttpError(409,'The result is not in yet.')
+ const doc=await PDFDocument.create();doc.setTitle('Lab report '+o.test_name);const page=doc.addPage([595,842]);const f=await doc.embedFont(StandardFonts.Helvetica),fb=await doc.embedFont(StandardFonts.HelveticaBold)
+ const navy=rgb(16/255,65/255,118/255),grey=rgb(.38,.4,.45),red=rgb(.7,.13,.17),line=rgb(.85,.87,.9);let y=800
+ const t=(s:any,x:number,yy:number,op:{size?:number;bold?:boolean;color?:any;right?:boolean;max?:number}={})=>{let txt=ascii(s);const sz=op.size||10,fo=op.bold?fb:f;if(op.max)while(txt.length>1&&fo.widthOfTextAtSize(txt,sz)>op.max)txt=txt.slice(0,-2)+'.';page.drawText(txt,{x:op.right?x-fo.widthOfTextAtSize(txt,sz):x,y:yy,size:sz,font:fo,color:op.color||rgb(.12,.13,.16)})}
+ const wrap=(s:string,x:number,width:number,sz:number)=>{const words=ascii(s).split(/\s+/);let cur='';for(const w of words){const n=cur?cur+' '+w:w;if(f.widthOfTextAtSize(n,sz)>width&&cur){t(cur,x,y,{size:sz});y-=sz+3;cur=w}else cur=n}if(cur){t(cur,x,y,{size:sz});y-=sz+3}}
+ page.drawRectangle({x:0,y:780,width:595,height:62,color:navy});t(o.hospital_name,40,812,{size:16,bold:true,color:rgb(1,1,1),max:330});t(o.hospital_address||'',40,794,{size:9,color:rgb(.85,.9,1),max:330});t('LABORATORY REPORT',555,812,{size:12,bold:true,color:rgb(1,1,1),right:true});if(o.contact_phone)t('Phone '+o.contact_phone,555,794,{size:9,color:rgb(.85,.9,1),right:true})
+ y=752;const kv=(l:string,v:any,x:number)=>{t(l,x,y,{size:8,color:grey});t(v,x,y-13,{bold:true,max:170})};kv('Patient',o.full_name,40);kv('UHID',o.uhid,220);kv('Sex / DOB',`${o.gender||'-'} / ${o.date_of_birth?String(o.date_of_birth).slice(0,10):'-'}`,400);y-=32
+ kv('Test',o.test_name,40);kv('Sample no.',o.sample_no||'-',220);kv('Referred by',o.doctor_name,400);y-=32;kv('Collected (IST)',istDate(o.sample_collected_at),40);kv('Reported (IST)',istDate(o.resulted_at),220);kv('Status',o.verified_at?(o.amended_at?'VERIFIED (AMENDED)':'VERIFIED'):'NOT YET VERIFIED',400);y-=40
+ if(values.length){page.drawRectangle({x:40,y:y-6,width:515,height:20,color:rgb(.94,.95,.97)});const cols=[46,250,330,420,500];['Parameter','Result','Unit','Reference range','Flag'].forEach((h,i)=>t(h,cols[i],y,{size:8,bold:true}));y-=22
+  for(const v of values){if(y<170)break;const ab=v.flag!=='normal';t(v.name,46,y,{size:9,max:195});t(Number(v.value),250,y,{size:9,bold:ab,color:ab?red:undefined});t(v.unit||'',330,y,{size:9,max:85});t(v.ref_low==null&&v.ref_high==null?'-':v.ref_low==null?'< '+Number(v.ref_high):v.ref_high==null?'> '+Number(v.ref_low):`${Number(v.ref_low)} - ${Number(v.ref_high)}`,420,y,{size:9});t(FLAG[v.flag]||'',500,y,{size:9,bold:true,color:red,max:55});y-=16;page.drawLine({start:{x:40,y:y+10},end:{x:555,y:y+10},thickness:.5,color:line})}
+  y-=6}
+ t(values.length?'Remarks':'Result',40,y,{size:8,color:grey,bold:true});y-=14;const rem=values.length?String(o.result_text||'').split(' · ').slice(1).join(' · '):String(o.result_text||'');if(rem)wrap(rem,40,515,10);else{t('-',40,y,{size:10});y-=13}
+ if(o.critical){y-=6;t('CRITICAL VALUE: the referring doctor was alerted'+(o.critical_ack_at?' and acknowledged it at '+istDate(o.critical_ack_at)+' IST.':'.'),40,y,{size:9,bold:true,color:red});y-=14}
+ y=Math.min(y-20,140);t('Entered by: '+(o.resulted_by_name||'-'),40,y,{size:9});t('Verified by: '+(o.verified_by_name||'not yet verified'),300,y,{size:9,bold:!!o.verified_at});if(o.collected_by_name){y-=13;t('Sample collected by: '+o.collected_by_name,40,y,{size:8.5,color:grey})}
+ t('Results should be read by a doctor together with the clinical findings. Computer-generated report; no signature required.',40,48,{size:7.5,color:grey,max:515});return doc.save()}
+export async function staffLabPdf(db:Db,ctx:Ctx,id:string){requireRole(ctx,['lab','admin','doctor','nurse','reception']);return labReportPdf(await load(db,ctx.hospitalId,id))}
+const LINK_DAYS=30
+export function labReportLink(id:string,now=Date.now()){const e=now+LINK_DAYS*86400000;return `${appUrl()}/api/public/lab-report/${id}?e=${e}&s=${signLink(id,'lab_report',e)}`}
+/** Patient-facing signed link: no login, 30 days, one report, only after verification. */
+export async function publicLabPdf(db:Db,id:string,e:number,s:string){if(!/^[0-9a-f-]{36}$/i.test(id)||!verifyLink(id,'lab_report',e,s))throw new HttpError(403,'This report link is invalid or has expired. Please ask the hospital for a new one.');const h=(await db.query('select hospital_id,verified_at from diagnostic_orders where id=$1',[id])).rows[0];if(!h)throw new HttpError(404,'Report not found.');if(!h.verified_at)throw new HttpError(409,'This report is waiting for verification.');return labReportPdf(await load(db,h.hospital_id,id))}

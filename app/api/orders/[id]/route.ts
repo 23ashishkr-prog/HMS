@@ -1,2 +1,3 @@
-import {api,body,qs} from '@/lib/api';export const runtime='nodejs';export const dynamic='force-dynamic';import {advanceOrder} from '@/lib/services/diagnostics'
+import {api,body,qs} from '@/lib/api';export const runtime='nodejs';export const dynamic='force-dynamic';import {advanceOrder,resultHistory} from '@/lib/services/diagnostics';import {labReportLink} from '@/lib/services/labpdf';import {HttpError} from '@/lib/services/core'
+export const GET=api(async(c,db,r,p)=>{if(qs(r,'link')){const o=(await db.query('select verified_at from diagnostic_orders where id=$1 and hospital_id=$2',[p.id,c.hospitalId])).rows[0];if(!o)throw new HttpError(404,'Order not found.');return {link:o.verified_at?labReportLink(p.id):null}}return {history:await resultHistory(db,c,p.id)}},{module:'lab'})
 export const PATCH=api(async(c,db,r,p)=>({order:await advanceOrder(db,c,p.id,await body(r))}),{module:'lab'})

@@ -18,7 +18,7 @@ export async function accessFor(db:Db,ctx:Ctx):Promise<Record<string,boolean>>{i
 
 /** API guard for an area's main routes: 403 when the admin turned that menu item off for this role. */
 export async function requirePath(db:Db,ctx:Ctx,path:string){const n=item(path);if(!n||ctx.role==='admin'||path===ALWAYS_ON)return;if(canSee(ctx.role as Role,path,await accessFor(db,ctx)))return
- throw new HttpError(403,`${n.name} is turned off for the ${ROLE_LABEL[ctx.role]||ctx.role} role. Ask your hospital admin to turn it on in Settings → Roles & access.`,{noAccess:true,path})}
+ throw new HttpError(403,`The ${n.name} menu is turned off for the ${ROLE_LABEL[ctx.role]||ctx.role} role. Ask your hospital admin to turn it on in Settings → Roles & access.`,{noAccess:true,path})}
 
 export async function accessMatrix(db:Db,ctx:Ctx){adminOnly(ctx);const ov=new Map((await overrides(db,ctx.hospitalId)).map(x=>[x.role+' '+x.path,x.allowed]))
  const items=NAV.map(n=>{const fixed=n.path===ALWAYS_ON;const cells:Record<string,{default:boolean;allowed:boolean;overridden:boolean}>={}
