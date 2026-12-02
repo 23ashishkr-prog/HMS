@@ -80,7 +80,7 @@ export async function requestClearance(db:Db,ctx:Ctx,patientId:string,b:any={}){
 
 /** A department confirms the patient is clear (or puts the clearance on hold with a reason).
  *  With open items the signer must write why (e.g. "patient will buy medicines outside"); that note is kept on the record. */
-export async function signDepartment(db:Db,ctx:Ctx,patientId:string,dept:string,b:any={}){const d=DEPTS.find(x=>x.key===dept);if(!d||d.key==='billing')throw new HttpError(400,'Unknown department.');requireRole(ctx,d.roles)
+export async function signDepartment(db:Db,ctx:Ctx,patientId:string,dept:string,b:any={}){const d=DEPTS.find(x=>x.key===dept);if(d?.key==='billing')throw new HttpError(400,'Billing clears through Finalize (billing or reception staff), not a department sign-off.');if(!d)throw new HttpError(400,'Unknown department. Use one of: '+DEPTS.filter(x=>x.key!=='billing').map(x=>x.key).join(', ')+'.');requireRole(ctx,d.roles)
  let open=await openClearance(db,ctx.hospitalId,patientId);if(!open){await requestClearance(db,ctx,patientId);open=await openClearance(db,ctx.hospitalId,patientId)}
  const v=await clearanceView(db,ctx,patientId);const dv=v.departments.find(x=>x.key===d.key)!;const note=opt(b.note);const hold=!!b.hold
  if(!dv.involved)throw new HttpError(409,`${d.label} is not involved for this patient. No sign-off needed.`)
@@ -111,6 +111,6 @@ export async function clearanceWorklist(db:Db,ctx:Ctx,mine=false){requireRole(ct
  return out}
 
 /** One click for a department: sign every waiting patient whose checks are all clear (nothing open). */
-export async function signAllReady(db:Db,ctx:Ctx,dept:string){const d=DEPTS.find(x=>x.key===dept);if(!d||d.key==='billing')throw new HttpError(400,'Unknown department.');requireRole(ctx,d.roles);let n=0
+export async function signAllReady(db:Db,ctx:Ctx,dept:string){const d=DEPTS.find(x=>x.key===dept);if(d?.key==='billing')throw new HttpError(400,'Billing clears through Finalize (billing or reception staff), not a department sign-off.');if(!d)throw new HttpError(400,'Unknown department. Use one of: '+DEPTS.filter(x=>x.key!=='billing').map(x=>x.key).join(', ')+'.');requireRole(ctx,d.roles);let n=0
  for(const w of await clearanceWorklist(db,ctx)){const dv=w.departments.find((x:any)=>x.key===d.key);if(dv&&dv.status==='ready'){await signDepartment(db,ctx,w.patient.id,d.key);n++}}
  return {signed:n}}

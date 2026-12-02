@@ -8,6 +8,8 @@ import {PDFDocument,StandardFonts,rgb} from 'pdf-lib'
 const R=['admin','billing'] as const
 const VIEW=['admin','billing','reception','doctor','nurse'] as const
 export const SCHEMES:{code:string;label:string;package:boolean}[]=[{code:'PMJAY',label:'PM-JAY (Ayushman Bharat)',package:true},{code:'STATE',label:'State health scheme',package:true},{code:'CGHS',label:'CGHS',package:false},{code:'ECHS',label:'ECHS',package:false},{code:'PRIVATE',label:'Private insurer / TPA',package:false}]
+/** Scheme code and card number check, shared by admit (before the admission is written) and the scheme edit. */
+export function checkScheme(scheme:string|null|undefined,memberId:unknown){if(!scheme)return;if(!SCHEMES.some(s=>s.code===scheme))throw new HttpError(400,'Unknown scheme. Pick one of: '+SCHEMES.map(s=>s.label).join(', ')+'.');if(!opt(memberId))throw new HttpError(400,scheme==='PMJAY'?'PM-JAY ID (or ABHA) is required.':'Card / policy number is required.')}
 const isPkgScheme=(s:any)=>SCHEMES.some(x=>x.code===s&&x.package)
 const r2=(n:number)=>Math.round((n+Number.EPSILON)*100)/100
 // ---------- package master ----------
@@ -41,7 +43,7 @@ async function resolvePackages(db:Db,hid:string,list:any[]){if(!Array.isArray(li
 async function admission(db:Db,ctx:Ctx,id:string){const a=(await db.query('select * from admissions where id=$1 and hospital_id=$2',[required(id,'Admission'),ctx.hospitalId])).rows[0];if(!a)throw new HttpError(404,'Admission not found.');return a}
 /** Scheme picker on the admission (also remembered on the patient for next time). */
 export async function setAdmissionScheme(db:Db,ctx:Ctx,admissionId:string,b:any){requireRole(ctx,['admin','reception','doctor','billing']);const a=await admission(db,ctx,admissionId);const scheme=opt(b.scheme)?.toUpperCase()||null
- if(scheme&&!SCHEMES.some(s=>s.code===scheme))throw new HttpError(400,'Unknown scheme.');const member=opt(b.memberId);if(scheme&&!member)throw new HttpError(400,scheme==='PMJAY'?'PM-JAY ID (or ABHA) is required.':'Card / policy number is required.')
+ checkScheme(scheme,b.memberId);const member=opt(b.memberId)
  if(!scheme&&a.package_billing)throw new HttpError(409,'Remove the package bill first.')
  const ver=['verified','failed'].includes(b.verification)?b.verification:'unverified'
  const r=(await db.query('update admissions set scheme=$2,scheme_member_id=$3,scheme_payer=$4,scheme_verification=$5 where id=$1 returning *',[a.id,scheme,scheme?member:null,scheme?opt(b.payer):null,scheme?ver:'unverified'])).rows[0]
