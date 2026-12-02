@@ -1,0 +1,2 @@
+import {api} from '@/lib/api';export const runtime='nodejs';export const dynamic='force-dynamic';import {otcPdf} from '@/lib/services/otc'
+export const GET=api(async(c,db,r,p)=>{const pdf=await otcPdf(db,c,p.id);return new Response(new Uint8Array(pdf),{headers:{'content-type':'application/pdf','content-disposition':`inline; filename="pharmacy-bill-${p.id.slice(0,8)}.pdf"`,'cache-control':'private, no-store'}})},{module:'pharmacy'})

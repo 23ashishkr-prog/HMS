@@ -33,7 +33,9 @@ export async function registerVisit(db:Db,ctx:Ctx,b:any){requireRole(ctx,[...ER]
  const v=(await db.query('insert into er_visits(hospital_id,visit_no,patient_id,unknown_patient,temp_name,approx_age,gender,arrival_mode,arrived_at,brought_by,referred_from,chief_complaint,doctor_id,created_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning *',[ctx.hospitalId,no,p.id,unknown,temp,num(b.approxAge,'Approximate age'),opt(b.gender),mode,arrived,opt(b.broughtBy),opt(b.referredFrom),opt(b.chiefComplaint),doc,ctx.userId])).rows[0]
  await audit(db,ctx,'er_register','er_visit',v.id,{visitNo:no,unknown,arrivalMode:mode})
  if(b.triageLevel&&ctx.role!=='reception')return {...await triage(db,ctx,v.id,{...b.vitals,...b,level:b.triageLevel}),patient:p}
- return {...v,patient:p}}
+ // Reception registers; triage (level and vitals) is a nurse or doctor step, so say so instead of dropping it silently.
+ const skipped=ctx.role==='reception'&&(b.triageLevel||b.vitals&&Object.values(b.vitals).some((x:any)=>x!==''&&x!=null))
+ return {...v,patient:p,...(skipped?{note:'Registered. Triage level and vitals were not saved: a nurse or doctor must triage this patient.'}:{})}}
 
 /** Triage or re-triage. Every triage is kept in er_triages; the visit shows the latest colour. */
 export async function triage(db:Db,ctx:Ctx,visitId:string,b:any){requireRole(ctx,['admin','doctor','nurse']);const v=await visit(db,ctx,visitId);const lv=level(b.level);const vs=vitals(b)
