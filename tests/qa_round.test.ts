@@ -16,7 +16,8 @@ import {homeForRole} from '../lib/auth'
 import {listHospitalGatewayPayments} from '../lib/services/hospitalGateway'
 
 test('clinic front-desk cash is a receipt in today\'s collections, and the name is not re-cased',async()=>{
- const db=await freshDb();const {admin,mk}=await tenant(db,'Sudipta Desk','clinic');const rec=await mk('reception','Desk R');const doc=await mk('doctor','Dr A')
+ const db=await freshDb();const {admin,mk}=await tenant(db,'Sudipta Desk','clinic');await db.query("update plans set modules=array_remove(modules,'billing') where code='clinic'") // a plan without Bills: the desk writes a receipt
+ const rec=await mk('reception','Desk R');const doc=await mk('doctor','Dr A')
  await addCatalogItem(db,admin,{code:'OPD',name:'Consultation',category:'consultation',price:1000})
  const v=await frontDeskVisit(db,rec,{patient:{fullName:'QA Patient Ravi',mobile:'9123456780',gender:'Male'},doctorId:doc.userId,collectMode:'cash',reference:'CASH-1'})
  assert.equal(v.patient.full_name,'QA Patient Ravi')

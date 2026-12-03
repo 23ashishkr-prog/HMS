@@ -59,7 +59,9 @@ export async function addStaffLeave(db:Db,ctx:Ctx,userId:string,b:any){const u=a
  if(!/^\d{4}-\d{2}-\d{2}$/.test(b.startDate||''))throw new HttpError(400,'Pick a start date.');const end=/^\d{4}-\d{2}-\d{2}$/.test(b.endDate||'')?b.endDate:b.startDate;if(end<b.startDate)throw new HttpError(400,'End date is before start date.')
  const r=(await db.query('insert into doctor_time_off(hospital_id,doctor_user_id,start_at,end_at,reason,leave_type,created_by) values($1,$2,$3,$4,$5,$6,$7) returning id',[ctx.hospitalId,u.id,istToUtc(b.startDate,0),istToUtc(end,1440),String(opt(b.reason)||type.replace('_',' ')).slice(0,120),type,ctx.userId])).rows[0]
  await audit(db,ctx,'leave_add','user',u.id,{from:b.startDate,to:end,type});return {id:r.id,affectedAppointments:0}}
-export async function deleteStaffLeave(db:Db,ctx:Ctx,leaveId:string){const l=(await db.query('select doctor_user_id uid from doctor_time_off where id=$1 and hospital_id=$2',[leaveId,ctx.hospitalId])).rows[0];if(!l)throw new HttpError(404,'Leave not found.');const u=await staffMember(db,ctx,l.uid);canEdit(ctx,u)
+export async function deleteStaffLeave(db:Db,ctx:Ctx,leaveId:string,now=new Date()){const l=(await db.query('select doctor_user_id uid,start_at from doctor_time_off where id=$1 and hospital_id=$2',[leaveId,ctx.hospitalId])).rows[0];if(!l)throw new HttpError(404,'Leave not found.');const u=await staffMember(db,ctx,l.uid)
+ // Anyone can cancel their own leave before it starts; leave already running needs the admin.
+ if(!(ctx.userId===u.id&&new Date(l.start_at)>now)){if(ctx.userId===u.id&&ctx.role!=='admin'&&u.role!=='doctor')throw new HttpError(403,'This leave has already started. Ask your hospital admin to change it.');canEdit(ctx,u)}
  if(u.role==='doctor')return deleteLeave(db,ctx,leaveId);await db.query('delete from doctor_time_off where id=$1 and hospital_id=$2',[leaveId,ctx.hospitalId]);await audit(db,ctx,'leave_delete','user',u.id);return {ok:true}}
 
 /** Staff board (admin): per role, rostered today vs on duty vs logged in, and the gaps between roster and system use. */
@@ -73,3 +75,13 @@ export async function staffBoard(db:Db,ctx:Ctx,now=new Date()){if(ctx.role!=='ad
  const sum=(k:string)=>roles.reduce((a:number,x:any)=>a+x[k],0)
  return {today:r.today,roles,total:{staff:rows.length,rosteredToday:sum('rosteredToday'),onDuty:sum('onDuty'),onLeave:sum('onLeave'),loggedInToday:sum('loggedInToday'),activeNow:sum('activeNow')},
   onDutyNotLoggedIn:rows.filter((x:any)=>x.status==='on_duty'&&!x.loggedInToday),workingOffRoster:rows.filter((x:any)=>x.activeNow&&x.status!=='on_duty'),onLeaveButActive:rows.filter((x:any)=>x.status==='on_leave'&&x.loggedInToday)}}
+
+/** The signed-in staff member's own week and upcoming leave (Management → My leave & timings). Doctors also get the online switch. */
+export async function myRoster(db:Db,ctx:Ctx,now=new Date()){if(ctx.role==='patient')throw new HttpError(403,'Forbidden')
+ const u=(await db.query("select id,full_name,role,online from users where id=$1 and hospital_id=$2",[ctx.userId,ctx.hospitalId])).rows[0];if(!u)throw new HttpError(404,'Staff member not found.')
+ const shifts=(await db.query("select day_of_week \"day\",to_char(start_time,'HH24:MI') start,to_char(end_time,'HH24:MI') \"end\",shift_name shift,slot_minutes \"slotMinutes\" from doctor_availability where hospital_id=$1 and active and doctor_user_id=$2 order by day_of_week,start_time",[ctx.hospitalId,u.id])).rows
+ const leaves=(await db.query("select id,start_at,end_at,reason,leave_type,to_char(start_at at time zone 'Asia/Kolkata','YYYY-MM-DD') from_date,to_char((end_at - interval '1 minute') at time zone 'Asia/Kolkata','YYYY-MM-DD') to_date from doctor_time_off where hospital_id=$1 and doctor_user_id=$2 and end_at>$3 order by start_at",[ctx.hospitalId,u.id,now])).rows
+  .map((l:any)=>({...l,started:new Date(l.start_at)<=now}))
+ const doctor=u.role==='doctor'
+ return {me:{id:u.id,full_name:u.full_name,role:u.role},online:doctor?!!u.online:null,shifts,leaves,leaveTypes:LEAVE_TYPES,shiftPresets:SHIFTS,today:istDate(now),
+  canEditWeek:doctor||ctx.role==='admin',weekNote:doctor?'Your OPD hours: patients can book you only inside these sessions.':ctx.role==='admin'?'Your own duty week.':'Your duty week is set by the hospital admin.'}}
