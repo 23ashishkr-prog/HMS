@@ -2,7 +2,8 @@ import {test} from 'node:test';import assert from 'node:assert/strict'
 import {freshDb,tenant} from './helpers'
 import {NAV,navFor,inPlan,openFromSettings} from '../lib/nav'
 import {PLAN_MODULES} from '../lib/plans'
-import {requireModule} from '../lib/services/tenancy'
+import {requireModule,createStaff,updateStaff} from '../lib/services/tenancy'
+import {setupStatus} from '../lib/services/setup'
 import {accessMatrix,accessFor,setAccess,createCustomRole,deleteCustomRole,assignCustomRole,requirePath} from '../lib/services/roleaccess'
 import {myRoster,addStaffLeave,deleteStaffLeave,saveShifts} from '../lib/services/roster'
 // Plan-based access (Clinic sees Home, front office, Doctor, Bills, Settings), self-service leave, and custom roles.
@@ -23,7 +24,7 @@ test('Clinic plan: hospital-only APIs answer 402 and Roles & access lists only p
  const m=await accessMatrix(db,T.admin);assert.ok(!m.items.some((i:any)=>i.path==='/emergency'));assert.ok(m.items.some((i:any)=>i.path==='/billing'))
  const B=await tenant(db,'PA Basic','basic');for(const x of ['emergency','agents','abdm','reports','roster','clearance'] as const)await requireModule(db,B.admin,x)})
 
-test('any staff member applies for upcoming leave and cancels it before it starts; doctors edit their own week',async()=>{const db=await freshDb();const T=await tenant(db,'PA Leave','clinic');const nurse=await T.mk('nurse','Nurse Asha'),doc=await T.mk('doctor','Dr Mehta')
+test('any staff member applies for upcoming leave and cancels it before it starts; doctors edit their own week',async()=>{const db=await freshDb();const T=await tenant(db,'PA Leave','basic');const nurse=await T.mk('nurse','Nurse Asha'),doc=await T.mk('doctor','Dr Mehta')
  const day=(n:number)=>new Date(Date.now()+330*60000+n*86400e3).toISOString().slice(0,10)
  const l=await addStaffLeave(db,nurse,nurse.userId,{startDate:day(3),endDate:day(4),leaveType:'casual'})
  let me=await myRoster(db,nurse);assert.equal(me.leaves.length,1);assert.equal(me.leaves[0].from_date,day(3));assert.equal(me.online,null);assert.equal(me.canEditWeek,false)
@@ -48,3 +49,11 @@ test('custom roles: created on a base role, own menu on top, assigned only to pe
  await assignCustomRole(db,T.admin,rec.userId,key);assert.equal((await accessFor(db,rec))['/appointments'],true);await requirePath(db,rec,'/appointments')
  await deleteCustomRole(db,T.admin,key);assert.equal((await accessFor(db,rec))['/appointments'],false,'back to the base role menu')
  assert.equal((await db.query('select custom_role_id from users where id=$1',[rec.userId])).rows[0].custom_role_id,null)})
+
+test('Clinic plan adds only doctor and front-desk users; Roles & access and custom roles are locked',async()=>{const db=await freshDb();const T=await tenant(db,'PA People','clinic')
+ const doc=await T.mk('doctor','Dr Clinic');await T.mk('reception','Desk Clinic')
+ for(const role of ['nurse','lab','pharmacy','billing','admin'])await assert.rejects(createStaff(db,T.admin,{role,fullName:'X '+role,email:role+'@pap.in',password:'S3cure-pass!'}),(e:any)=>e.status===402&&/doctor and front-desk/.test(e.message))
+ await assert.rejects(updateStaff(db,T.admin,doc.userId,{role:'nurse'}),(e:any)=>e.status===402)
+ await assert.rejects(setAccess(db,T.admin,{role:'doctor',path:'/patients',allowed:false}),(e:any)=>e.status===402)
+ await assert.rejects(createCustomRole(db,T.admin,{name:'Head nurse',baseRole:'nurse'}),(e:any)=>e.status===402)
+ const st=await setupStatus(db,T.admin);const ids=st.steps.map((s:any)=>s.id);assert.ok(!ids.includes('beds')&&!ids.includes('pharmacy'));assert.match(st.steps.find((s:any)=>s.id==='users').detail,/of 2 staff roles/);assert.equal(st.steps.find((s:any)=>s.id==='users').done,true)})

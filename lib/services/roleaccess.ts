@@ -3,7 +3,7 @@
  *  Pages under /admin/ are backed by admin-only services, so they can be turned off for a role but not given to a new one. */
 import {Ctx,Db,HttpError,audit,opt} from './core'
 import {NAV,ALWAYS_ON,Role,canSee,inPlan} from '../nav'
-import {getSubscription} from './tenancy'
+import {getSubscription,requireModule} from './tenancy'
 export const STAFF_ROLES=['doctor','nurse','reception','lab','pharmacy','billing'] as const
 export type StaffRole=typeof STAFF_ROLES[number]
 const isStaff=(r:unknown):r is StaffRole=>STAFF_ROLES.includes(r as StaffRole)
@@ -12,6 +12,8 @@ export const narrowOnly=(path:string)=>path.startsWith('/admin/')
 const groupOf=(n:typeof NAV[number])=>n.inSettings||n.path==='/admin/settings'?'settings':n.more?'more':'daily'
 const ROLE_LABEL:Record<string,string>={doctor:'Doctor',nurse:'Nurse',reception:'Reception',lab:'Lab',pharmacy:'Pharmacy',billing:'Billing',admin:'Admin'}
 function adminOnly(ctx:Ctx){if(ctx.role!=='admin')throw new HttpError(403,'Only the hospital admin can change who sees what.')}
+/** Roles & access and custom roles are part of the hospital plans (the "access" area). */
+async function advanced(db:Db,ctx:Ctx){adminOnly(ctx);await requireModule(db,ctx,'access')}
 async function overrides(db:Db,hospitalId:string,role?:string){const r=await db.query('select role,path,allowed from role_access where hospital_id=$1'+(role?' and role=$2':''),role?[hospitalId,role]:[hospitalId]);return r.rows as {role:string;path:string;allowed:boolean}[]}
 
 const CUSTOM='custom:'
@@ -43,7 +45,7 @@ export async function accessMatrix(db:Db,ctx:Ctx){adminOnly(ctx);const ov=new Ma
    ...customs.map(c=>({role:CUSTOM+c.id,id:c.id,label:c.name,custom:true,base:c.base_role,baseLabel:ROLE_LABEL[c.base_role],users:c.users,overrides:items.filter(i=>i.cells[CUSTOM+c.id].overridden).length}))],
   baseRoles:STAFF_ROLES.map(r=>({role:r,label:ROLE_LABEL[r]})),items,overrides:items.reduce((s,i)=>s+keys.filter(r=>i.cells[r].overridden).length,0)}}
 
-export async function setAccess(db:Db,ctx:Ctx,b:{role?:unknown;path?:unknown;allowed?:unknown}){adminOnly(ctx)
+export async function setAccess(db:Db,ctx:Ctx,b:{role?:unknown;path?:unknown;allowed?:unknown}){await advanced(db,ctx)
  if(b.role==='admin')throw new HttpError(400,'Admin always sees every page, including Settings and Roles & access.')
  const cr=isCustomKey(b.role)?await customRole(db,ctx.hospitalId,b.role):null
  if(!cr&&!isStaff(b.role))throw new HttpError(400,'Choose a staff role.');const n=item(b.path);if(!n)throw new HttpError(400,'Unknown menu item.')
@@ -60,14 +62,14 @@ export async function setAccess(db:Db,ctx:Ctx,b:{role?:unknown;path?:unknown;all
  return {...await accessMatrix(db,ctx),warning}}
 
 /** Back to the built-in defaults: one role, or every role when none is given. */
-export async function resetAccess(db:Db,ctx:Ctx,b:{role?:unknown}={}){adminOnly(ctx);if(b.role!=null&&b.role!==''&&!isStaff(b.role)&&!isCustomKey(b.role))throw new HttpError(400,'Choose a staff role.')
+export async function resetAccess(db:Db,ctx:Ctx,b:{role?:unknown}={}){await advanced(db,ctx);if(b.role!=null&&b.role!==''&&!isStaff(b.role)&&!isCustomKey(b.role))throw new HttpError(400,'Choose a staff role.')
  const role=b.role?String(b.role):null
  const r=await db.query('delete from role_access where hospital_id=$1'+(role?' and role=$2':'')+' returning path',role?[ctx.hospitalId,role]:[ctx.hospitalId])
  await audit(db,ctx,'role_access_reset','role_access',null,{role:role||'all',removed:r.rows.length})
  return {...await accessMatrix(db,ctx),removed:r.rows.length}}
 
 /** Create a custom role: a name of the admin's choosing on top of a staff role. Its menu starts as the base role's. */
-export async function createCustomRole(db:Db,ctx:Ctx,b:{name?:unknown;baseRole?:unknown}){adminOnly(ctx);const name=String(opt(b.name as any)||'').trim().replace(/\s+/g,' ')
+export async function createCustomRole(db:Db,ctx:Ctx,b:{name?:unknown;baseRole?:unknown}){await advanced(db,ctx);const name=String(opt(b.name as any)||'').trim().replace(/\s+/g,' ')
  if(name.length<2||name.length>40)throw new HttpError(400,'Give the role a name of 2 to 40 characters.')
  if(!isStaff(b.baseRole))throw new HttpError(400,'Choose the staff role it is based on (what this person can do: Doctor, Nurse, Reception, Lab, Pharmacy or Billing).')
  if(Object.values(ROLE_LABEL).some(l=>l.toLowerCase()===name.toLowerCase()))throw new HttpError(409,`${name} is a built-in role. Pick another name.`)
@@ -76,11 +78,11 @@ export async function createCustomRole(db:Db,ctx:Ctx,b:{name?:unknown;baseRole?:
  const r=(await db.query('insert into custom_roles(hospital_id,name,base_role,created_by) values($1,$2,$3,$4) returning id',[ctx.hospitalId,name,b.baseRole,ctx.userId])).rows[0]
  await audit(db,ctx,'custom_role_create','custom_role',r.id,{name,base:b.baseRole});return {...await accessMatrix(db,ctx),created:CUSTOM+r.id}}
 /** Delete a custom role. People who had it go back to their base role's menu. */
-export async function deleteCustomRole(db:Db,ctx:Ctx,key:unknown){adminOnly(ctx);if(!isCustomKey(key))throw new HttpError(400,'Choose a custom role.');const c=await customRole(db,ctx.hospitalId,key)
+export async function deleteCustomRole(db:Db,ctx:Ctx,key:unknown){await advanced(db,ctx);if(!isCustomKey(key))throw new HttpError(400,'Choose a custom role.');const c=await customRole(db,ctx.hospitalId,key)
  await db.query('delete from role_access where hospital_id=$1 and role=$2',[ctx.hospitalId,key]);await db.query('delete from custom_roles where id=$1 and hospital_id=$2',[c.id,ctx.hospitalId])
  await audit(db,ctx,'custom_role_delete','custom_role',c.id,{name:c.name});return accessMatrix(db,ctx)}
 /** Give a staff member a custom role (or clear it with null). The custom role must be built on the person's own role. */
-export async function assignCustomRole(db:Db,ctx:Ctx,userId:unknown,key:unknown){adminOnly(ctx)
+export async function assignCustomRole(db:Db,ctx:Ctx,userId:unknown,key:unknown){await advanced(db,ctx)
  const u=(await db.query('select id,role::text role,full_name from users where id=$1 and hospital_id=$2',[String(userId||''),ctx.hospitalId])).rows[0];if(!u)throw new HttpError(404,'User not found.')
  if(key==null||key===''){await db.query('update users set custom_role_id=null where id=$1',[u.id]);await audit(db,ctx,'custom_role_assign','user',u.id,{role:null});return {ok:true,customRole:null}}
  if(!isCustomKey(key))throw new HttpError(400,'Choose a custom role.');const c=await customRole(db,ctx.hospitalId,key)

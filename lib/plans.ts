@@ -8,8 +8,11 @@ export type PlanCode=typeof PLAN_CODES[number]
 export type SellableCode=typeof SELLABLE_CODES[number]
 /** Clinic sees Home, the front office, the Doctor desk, Bills and Settings. Everything else needs Basic or above. */
 const CLINIC_MODULES=['patients','appointments','queue','opd','billing'] as const
-/** Hospital-only areas: emergency, discharge clearance, reports (patient flow, end of day), AI agents, staff roster, ABDM admin. */
-export const HOSPITAL_AREAS=['emergency','clearance','reports','agents','roster','abdm'] as const
+/** Hospital-only areas: emergency, discharge clearance, reports (patient flow, end of day), AI agents, staff roster, ABDM admin, advanced staff access. */
+/** access = advanced people management: nurse, lab, pharmacy, billing and admin users, Roles & access and custom roles. */
+export const HOSPITAL_AREAS=['emergency','clearance','reports','agents','roster','abdm','access'] as const
+/** Without the access area a hospital adds only doctors and front-desk staff. */
+export const BASIC_STAFF_ROLES=['doctor','reception'] as const
 const BASIC_MODULES=[...CLINIC_MODULES,'lab','pharmacy','ipd','insurance','audit','bulk',...HOSPITAL_AREAS] as const
 const ENGAGE_MODULES=[...BASIC_MODULES,'ai','engagement'] as const
 /** Monthly INR list, ex-GST. basic and ai_engage are grandfather prices, not on the picker. */

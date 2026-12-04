@@ -1,7 +1,7 @@
 -- Plan-based access: Clinic gets Bills; the hospital plans get the new hospital-only areas
--- (emergency, discharge clearance, reports, AI agents, staff roster, ABDM admin), so nothing changes for them.
+-- (emergency, discharge clearance, reports, AI agents, staff roster, ABDM admin, advanced staff access), so nothing changes for them.
 update plans set modules=array(select distinct unnest(modules||array['billing']::text[])) where code='clinic';
-update plans set modules=array(select distinct unnest(modules||array['emergency','clearance','reports','agents','roster','abdm']::text[])) where code<>'clinic';
+update plans set modules=array(select distinct unnest(modules||array['emergency','clearance','reports','agents','roster','abdm','access']::text[])) where code<>'clinic';
 
 -- Custom roles: an admin-named role built on a staff role. The base role decides what the person can do on the
 -- server; the custom role's own menu access (role_access rows with role 'custom:<id>') sits on top of the base role's.

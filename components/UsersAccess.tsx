@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useMemo,useState} from 'react'
-import {call,dt} from '@/lib/client'
+import {call,dt,subscriptionStatus} from '@/lib/client'
 import {NAV,Role} from '@/lib/nav'
 import {toast} from '@/lib/toast'
 import Avatar,{PhotoPicker} from './Avatar'
@@ -8,16 +8,18 @@ const ROLES=['admin','reception','doctor','nurse','lab','pharmacy','billing'] as
 const LABEL:Record<string,string>={admin:'Admin',reception:'Reception',doctor:'Doctor',nurse:'Nurse',lab:'Lab',pharmacy:'Pharmacy',billing:'Billing'}
 const access=(r:string)=>NAV.filter(n=>n.roles.includes(r as Role)).map(n=>n.name)
 /** Full staff management. Rendered inside Settings so the sidebar stays short. Admin only. */
-export default function UsersAccess(){const[users,setUsers]=useState<any[]>([]),[err,setErr]=useState(''),[edit,setEdit]=useState<any|null>(null),[pw,setPw]=useState<any|null>(null),[q,setQ]=useState(''),[role,setRole]=useState('all'),[busy,setBusy]=useState(false),[fees,setFees]=useState<any[]>([]),[customs,setCustoms]=useState<any[]>([])
- const load=()=>call('/api/staff').then(x=>setUsers(x.users)).catch(e=>setErr(e.message));useEffect(()=>{load();call('/api/catalog?category=consultation').then(x=>setFees(x.services)).catch(()=>{});call('/api/settings/roles').then((x:any)=>setCustoms(x.roles.filter((r:any)=>r.custom))).catch(()=>{})},[])
+export default function UsersAccess(){const[users,setUsers]=useState<any[]>([]),[err,setErr]=useState(''),[edit,setEdit]=useState<any|null>(null),[pw,setPw]=useState<any|null>(null),[q,setQ]=useState(''),[role,setRole]=useState('all'),[busy,setBusy]=useState(false),[fees,setFees]=useState<any[]>([]),[customs,setCustoms]=useState<any[]>([]),[basicOnly,setBasicOnly]=useState(false)
+ const load=()=>call('/api/staff').then(x=>setUsers(x.users)).catch(e=>setErr(e.message));useEffect(()=>{load();call('/api/catalog?category=consultation').then(x=>setFees(x.services)).catch(()=>{});subscriptionStatus().then((x:any)=>{const m=x?.modules||x?.entitlements?.modules;if(m&&!m.includes('access'))setBasicOnly(true);else call('/api/settings/roles').then((y:any)=>setCustoms(y.roles.filter((r:any)=>r.custom))).catch(()=>{})}).catch(()=>{})},[])
+ const roleOpts=(cur?:string)=>ROLES.filter(r=>!basicOnly||r==='doctor'||r==='reception'||r===cur)
  const assign=async(u:any,role:string)=>{try{await call('/api/settings/roles','POST',{action:'assign',userId:u.id,role:role||null});toast(role?'Custom role given':'Back to the standard role');load()}catch(x:any){toast(x.message,'err')}}
  const list=useMemo(()=>users.filter(u=>(role==='all'||u.role===role)&&(!q||(u.full_name+' '+u.email+' '+(u.department||'')).toLowerCase().includes(q.toLowerCase()))),[users,q,role])
  const counts=useMemo(()=>Object.fromEntries(ROLES.map(r=>[r,users.filter(u=>u.role===r&&u.active).length])),[users])
  async function save(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const b:any={};for(const k of ['fullName','email','role','phone','department','designation','registrationNo','consultationServiceId'])if(f.has(k))b[k]=String(f.get(k)||'');if(edit.photoUrl!==undefined)b.photoUrl=edit.photoUrl;setBusy(true);try{if(edit.id){await call('/api/staff/'+edit.id,'PATCH',b);toast('User updated')}else{b.password=String(f.get('password')||'');const r=await call('/api/staff','POST',b);toast(r.user?.emailVerification==='sent'?'User added. We emailed a 6-digit code. They enter it the first time they sign in, then choose a password.':'User added. They must change the password at first login.')}setEdit(null);load()}catch(x:any){toast(x.message,'err')}finally{setBusy(false)}}
  return <div>
  <div className="actionRow" style={{marginBottom:12}}><p className="muted" style={{margin:0,flex:1}}>Add staff, set a role, reset a password, or deactivate someone who has left. Each role only sees its own modules.</p><button className="primary" onClick={()=>setEdit({role:'reception'})}>+ Add user</button></div>
+ {basicOnly&&<p className="muted"><small>Clinic plan: add doctors and front-desk staff. Nurse, lab, pharmacy, billing and admin users, and Roles &amp; access, come with a hospital plan.</small></p>}
  {err&&<p className="err">{err}</p>}
- <div className="roleChips">{ROLES.map(r=><button key={r} className={'chip'+(role===r?' on':'')} onClick={()=>setRole(role===r?'all':r)}>{LABEL[r]} <b>{counts[r]||0}</b></button>)}</div>
+ <div className="roleChips">{ROLES.filter(r=>!basicOnly||counts[r]>0||r==='doctor'||r==='reception').map(r=><button key={r} className={'chip'+(role===r?' on':'')} onClick={()=>setRole(role===r?'all':r)}>{LABEL[r]} <b>{counts[r]||0}</b></button>)}</div>
  <div className="panel modulePanel"><div className="actionRow"><input className="moduleInput" placeholder="Search name, email or department" value={q} onChange={e=>setQ(e.target.value)}/></div>
  <table className="dataTable userTable"><thead><tr><th>User</th><th>Role</th><th>Department</th><th>Phone</th><th>Last login</th><th>Status</th><th>Actions</th></tr></thead><tbody>{list.map(u=><tr key={u.id} className={u.active?'':'inactive'}>
  <td><div className="userCell"><Avatar name={u.full_name} photo={u.photo_url}/><span><b>{u.full_name}</b><small>{u.email}{u.registration_no?' · Reg '+u.registration_no:''}</small></span></div></td>
@@ -29,7 +31,7 @@ export default function UsersAccess(){const[users,setUsers]=useState<any[]>([]),
  <form className="formGrid" onSubmit={save}>
  <label>Full name *<input name="fullName" defaultValue={edit.full_name||''} required/></label>
  <label>Email (login) *<input name="email" type="email" defaultValue={edit.email||''} required/></label>
- <label>Role *<select name="role" defaultValue={edit.role} onChange={e=>setEdit({...edit,role:e.target.value})}>{ROLES.map(r=><option key={r} value={r}>{LABEL[r]}</option>)}</select></label>
+ <label>Role *<select name="role" defaultValue={edit.role} onChange={e=>setEdit({...edit,role:e.target.value})}>{roleOpts(edit.id?users.find(u=>u.id===edit.id)?.role:undefined).map(r=><option key={r} value={r}>{LABEL[r]}</option>)}</select>{basicOnly&&<small>Your plan adds doctor and front-desk users. Nurse, lab, pharmacy, billing and admin users come with a hospital plan.</small>}</label>
  <label>Phone<input name="phone" inputMode="tel" defaultValue={edit.phone||''}/></label>
  <label>Department<input name="department" defaultValue={edit.department||''} placeholder="e.g. General Medicine"/></label>
  <label>Designation<input name="designation" defaultValue={edit.designation||''} placeholder="e.g. Consultant"/></label>
