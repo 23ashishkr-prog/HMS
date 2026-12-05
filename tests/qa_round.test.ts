@@ -16,7 +16,8 @@ import {homeForRole} from '../lib/auth'
 import {listHospitalGatewayPayments} from '../lib/services/hospitalGateway'
 
 test('clinic front-desk cash is a receipt in today\'s collections, and the name is not re-cased',async()=>{
- const db=await freshDb();const {admin,mk}=await tenant(db,'Sudipta Desk','clinic');const rec=await mk('reception','Desk R');const doc=await mk('doctor','Dr A')
+ const db=await freshDb();const {admin,mk}=await tenant(db,'Sudipta Desk','clinic');await db.query("update plans set modules=array_remove(modules,'billing') where code='clinic'") // a plan without Bills: the desk writes a receipt
+ const rec=await mk('reception','Desk R');const doc=await mk('doctor','Dr A')
  await addCatalogItem(db,admin,{code:'OPD',name:'Consultation',category:'consultation',price:1000})
  const v=await frontDeskVisit(db,rec,{patient:{fullName:'QA Patient Ravi',mobile:'9123456780',gender:'Male'},doctorId:doc.userId,collectMode:'cash',reference:'CASH-1'})
  assert.equal(v.patient.full_name,'QA Patient Ravi')
@@ -49,7 +50,7 @@ test('a doctor with no personal schedule is available, not off duty',async()=>{
 })
 
 test('nurse saves vitals and a note without a prescription',async()=>{
- const db=await freshDb();const {mk}=await tenant(db,'Nurse Desk','clinic');const rec=await mk('reception','Desk N');const doc=await mk('doctor','Dr N');const nurse=await mk('nurse','Nurse N')
+ const db=await freshDb();const {mk}=await tenant(db,'Nurse Desk','basic');const rec=await mk('reception','Desk N');const doc=await mk('doctor','Dr N');const nurse=await mk('nurse','Nurse N')
  const v=await frontDeskVisit(db,rec,{patient:{fullName:'QA Patient Ravi',mobile:'9123456781',gender:'Female'},doctorId:doc.userId})
  const e=await startEncounter(db,nurse,{queueId:v.token.id})
  const saved=await saveNursing(db,nurse,{encounterId:e.id,vitals:{pulse:72,spo2:98},notes:'Alert, walking'})
