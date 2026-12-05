@@ -1,9 +1,9 @@
 'use client'
-import {withBase} from '@/lib/basePath';import {Suspense,useEffect,useState} from 'react';import {useSearchParams} from 'next/navigation';import ModuleShell from '@/components/ModuleShell';import {PageSkeleton, Tabs, ViewSwap} from '@/components/Tabs';import {tabValue} from '@/lib/tabs';import {call,dt} from '@/lib/client';import {Viewer,RF} from '@/components/ReportFiles'
+import {withBase} from '@/lib/basePath';import {Suspense,useEffect,useState} from 'react';import {useSearchParams} from 'next/navigation';import ModuleShell from '@/components/ModuleShell';import {PageSkeleton, Tabs, ViewSwap} from '@/components/Tabs';import {tabValue} from '@/lib/tabs';import {call,dt} from '@/lib/client';import {money} from '@/lib/region';import {Viewer,RF} from '@/components/ReportFiles'
 import {useI18n} from '@/components/I18n'
 const TABS=[['overview','Overview'],['timeline','Timeline'],['visits','Visits'],['vitals','Vitals'],['rx','Prescriptions'],['labs','Lab reports'],['ipd','Ward stays'],['bills','Bills']] as const
 const d=(s:any)=>s?new Date(s).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'}):'—'
-const inr=(n:number)=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})
+const inr=(n:number)=>money(n)
 const ICON:Record<string,string>={visit:'🩺',lab:'🧪',report:'📄',rx:'💊',ipd:'🛏',bill:'🧾'}
 function Rec(){const {t}=useI18n();const sp=useSearchParams(),id=sp.get('patient')||'';const tab=tabValue(sp.toString(),'tab',TABS.map(t=>t[0]),'overview');const[r,setR]=useState<any>(null),[err,setErr]=useState(''),[ai,setAi]=useState<any>(null),[aiBusy,setAiBusy]=useState(false),[view,setView]=useState<RF|null>(null),[kind,setKind]=useState('all')
  useEffect(()=>{if(!id){setErr('No patient selected. Open a patient from the Doctor desk or search.');return}call('/api/patients/'+id+'/record').then(setR).catch(e=>setErr(e.message))},[id])

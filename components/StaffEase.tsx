@@ -1,9 +1,11 @@
 'use client'
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
 import Link from 'next/link'
 import {useI18n} from '@/components/I18n'
 import {LANGS, TOUR, isLang, type Lang} from '@/lib/i18n'
 import {call, clearMe} from '@/lib/client'
+import {region, regionFor} from '@/lib/region'
+import {useFx} from '@/components/FxPrice'
 
 /** The one obvious button for this screen. `act` runs the job here; otherwise it opens the desk. */
 export function PrimaryJob({label, href, act}: {label: string, href?: string, act?: boolean}) {
@@ -21,16 +23,24 @@ export function Steps({n, labels}: {n: number, labels: string[]}) {
   </div>
 }
 
+const LANG_EN: Record<string, string> = {hi: 'Hindi', kn: 'Kannada', ta: 'Tamil', te: 'Telugu', mr: 'Marathi', bn: 'Bengali'}
+/** Indian languages are offered only in India: the signed-in hospital's country, or the visitor's on public pages. */
 export function LangSwitch({save}: {save?: boolean}) {
   const {lang, setLang, t} = useI18n()
+  const {quote} = useFx()
+  const india = save ? region().india : quote ? regionFor(quote.country || (quote.currency === 'INR' ? 'IN' : 'US')).india : true
+  useEffect(() => { if (!india && lang !== 'en') setLang('en' as Lang) }, [india, lang, setLang])
+  // English plus the country's own languages. Only English outside India for now (Arabic for the UAE comes with its translation).
+  const langs = LANGS.filter(l => l.id === 'en' || india)
+  if (langs.length < 2) return null
   async function pick(id: Lang) {
     setLang(id)
     try { sessionStorage.setItem('hms.langPick', id) } catch {}
     if (save) { try { await call('/api/me/prefs', 'PATCH', {locale: id}); clearMe() } catch {} }
   }
-  return <div className="langSwitch" role="group" aria-label={t('Language')}>
-    {LANGS.map(l => <button type="button" key={l.id} className={lang === l.id ? 'on' : ''} aria-pressed={lang === l.id} onClick={() => pick(l.id)}>{l.native}</button>)}
-  </div>
+  return <label className="langSelect"><span aria-hidden>🌐</span><select aria-label={t('Language')} value={lang} onChange={e => { const v = e.target.value; if (isLang(v)) pick(v) }}>
+    {langs.map(l => <option key={l.id} value={l.id}>{l.native}{LANG_EN[l.id] ? ` (${LANG_EN[l.id]})` : ''}</option>)}
+  </select></label>
 }
 
 export function TourCard({role, onClose}: {role: string, onClose: () => void}) {

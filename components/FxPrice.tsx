@@ -1,11 +1,12 @@
 'use client'
 import {useEffect,useState,ComponentProps} from 'react'
+import {regionFor} from '@/lib/region'
 import Link from 'next/link'
 import {withBase} from '@/lib/basePath'
 import {convertInr,FALLBACK_PER_INR,fxParamFromSearch,hrefWithFx,DisplayCurrency,FxCurrency} from '@/lib/fx'
 
 const KEY='hms.fx'
-type Quote={currency:DisplayCurrency;perInr:number|null;fx:'live'|'fallback'|'unavailable'|'inr';via:string}
+type Quote={country?:string|null;currency:DisplayCurrency;perInr:number|null;fx:'live'|'fallback'|'unavailable'|'inr';via:string}
 
 let quote:Quote|null=null
 let quoteKey=''
@@ -27,8 +28,8 @@ function load(search:string){
   pending=fetch(withBase('/api/pricing'+qs),{cache:'no-store'})
    .then(r=>r.json())
    .then(j=>{
-    const cur:DisplayCurrency=j.currency==='INR'||j.currency==='GBP'||j.currency==='EUR'||j.currency==='USD'?j.currency:'USD'
-    const next:Quote={currency:cur,perInr:typeof j.perInr==='number'?j.perInr:null,fx:j.fx==='live'||j.fx==='fallback'||j.fx==='inr'?j.fx:'unavailable',via:String(j.via||'')}
+    const cur:DisplayCurrency=/^[A-Z]{3}$/.test(String(j.currency||''))?j.currency:'USD'
+    const next:Quote={country:typeof j.country==='string'?j.country:null,currency:cur,perInr:typeof j.perInr==='number'?j.perInr:null,fx:j.fx==='live'||j.fx==='fallback'||j.fx==='inr'?j.fx:'unavailable',via:String(j.via||'')}
     quote=next
     listeners.forEach(fn=>fn(next))
     return next
@@ -56,11 +57,11 @@ export function useFx(){
 
 function localAmount(inr:number,q:Quote|null){
  if(!q||q.currency==='INR')return null
- const rate=q.perInr??FALLBACK_PER_INR[q.currency as FxCurrency]
+ const rate=q.perInr??FALLBACK_PER_INR[q.currency]
  return convertInr(inr,rate)
 }
 function money(n:number,currency:string){
- return new Intl.NumberFormat('en-GB',{style:'currency',currency,maximumFractionDigits:n>=100?0:2}).format(n)
+ return new Intl.NumberFormat(regionFor(quote?.country).locale,{style:'currency',currency,maximumFractionDigits:n>=100?0:2}).format(n)
 }
 function rupee(n:number){return '₹'+Number(n).toLocaleString('en-IN')}
 

@@ -1,7 +1,8 @@
 'use client'
 import {useEffect,useState} from 'react';import Link from 'next/link';import {call,formObj} from '@/lib/client';import Logo from '@/components/Logo';import {withBase} from '@/lib/basePath'
 import {isContactSalesPlan,trialPlanFromParam} from '@/lib/plans'
-import {FxLink,LivePlanPrice} from '@/components/FxPrice'
+import {FxLink,LivePlanPrice,useFx} from '@/components/FxPrice'
+import {regionFor} from '@/lib/region'
 import {MoneyBack} from '@/components/TermsDocument'
 import {BackToGreyNova,PublicLegal} from '@/components/PublicChrome'
 import {REFUND_POLICY_URL} from '@/lib/terms'
@@ -24,6 +25,10 @@ export default function Page(){
   else setPlan(trialPlanFromParam(q))
   call('/api/onboarding').then(x=>{setPlans(x.plans||[]);setDays(x.trialDays||30)}).catch(e=>setMsg(e.message))
  },[])
+ const {quote}=useFx();const[country,setCountry]=useState('')
+ // The visitor's country from their IP (editable): sets currency, tax ID, phone code and defaults for the new hospital.
+ useEffect(()=>{if(!country&&quote)setCountry(quote.country||(quote.currency==='INR'?'IN':'US'))},[quote,country])
+ const R=regionFor(country||'US')
  const list=plans.length?plans:FALLBACK
  const sales=plan==='engage'||plan==='engage_support'
  return (
@@ -37,7 +42,7 @@ export default function Page(){
      <ul>
       <li>{days}-day free trial on Clinic (Basic) — no card</li>
       <li>Customer Engagement is Contact Sales</li>
-      <li>Indian defaults: services, departments, OPD timings</li>
+      <li>Ready-made services, departments and OPD timings</li>
      </ul>
      </div>
     </div>
@@ -65,7 +70,7 @@ export default function Page(){
       <form className="authForm" onSubmit={async e=>{e.preventDefault();setBusy(true);setMsg('');try{await call('/api/public/lead','POST',{...formObj(e),source:'onboarding-ai_engage'});setLeadOk(true)}catch(er:any){setMsg(er.message)}finally{setBusy(false)}}}>
        <label>Your name *<input name="name" required autoComplete="name"/></label>
        <label>Hospital name *<input name="hospitalName" required autoComplete="organization"/></label>
-       <div className="onb2"><label>Mobile *<input name="phone" required inputMode="tel" autoComplete="tel"/></label><label>Email<input name="email" type="email" autoComplete="email"/></label></div>
+       <div className="onb2"><label>Mobile *<input name="phone" required inputMode="tel" autoComplete="tel" placeholder={R.phoneCode+' '+R.phoneHint}/></label><label>Email<input name="email" type="email" autoComplete="email"/></label></div>
        <label>What do you need?<input name="message" placeholder="Beds, departments, timeline"/></label>
        <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden name="website"/>
        <button className="primary full" disabled={busy}>{busy?'Sending…':'Contact sales'}</button>
@@ -80,7 +85,8 @@ export default function Page(){
      <p className="onbLead">Creates your workspace and admin login. Hospital code is generated automatically. Clinic (Basic) includes a {days}-day trial. Both Customer Engagement plans are Contact Sales.</p>
      <form className="authForm" onSubmit={async e=>{e.preventDefault();setBusy(true);setMsg('');const fields=formObj(e);const body={...fields,planCode:plan};try{const x=await call('/api/onboarding','POST',body);if(x.needsEmailVerification)setPending({email:String(fields.adminEmail||'').trim().toLowerCase(),password:String(fields.password||''),code:x.code});else setDone(x)}catch(er:any){setMsg(er.message+(er.data?.pricingPath?' You can compare plans and buy from the pricing page.':''))}finally{setBusy(false)}}}>
       <label>Hospital name *<input name="hospitalName" required autoComplete="organization" placeholder="e.g. Sunrise Multispeciality Hospital"/></label>
-      <div className="onb2"><label>Phone<input name="phone" inputMode="tel" autoComplete="tel"/></label><label>GSTIN<input name="gstin" autoCapitalize="characters"/></label></div>
+      <input type="hidden" name="country" value={country||R.country}/>
+      <div className="onb2"><label>Phone<input name="phone" inputMode="tel" autoComplete="tel" placeholder={(R.phoneCode+' '+R.phoneHint).trim()}/></label><label>{R.taxId}<input name="gstin" autoCapitalize="characters" placeholder={R.taxIdHint}/></label></div>
       <label>Address<input name="address" autoComplete="street-address"/></label>
       <fieldset className="planPick"><legend>Choose a plan</legend><MoneyBack/>
        {list.map(p=><label key={p.code} className={'planOpt'+(plan===p.code?' on':'')}>

@@ -159,8 +159,8 @@ async function loadInvoice(db:Db,invoiceId:string,hospitalId?:string){
 function chargeOf(balance:number,requested?:number|null){
   if(requested==null||requested===(undefined as any))return balance
   const n=Number(requested)
-  if(!Number.isFinite(n)||n<1)throw new HttpError(400,'Amount must be at least ₹1.')
-  if(n>balance+0.001)throw new HttpError(400,'Amount exceeds the balance ₹'+balance.toFixed(2)+'.')
+  if(!Number.isFinite(n)||n<1)throw new HttpError(400,'Amount must be at least 1.')
+  if(n>balance+0.001)throw new HttpError(400,'Amount exceeds the balance '+balance.toFixed(2)+'.')
   return Math.round(n*100)/100
 }
 

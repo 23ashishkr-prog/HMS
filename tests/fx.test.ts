@@ -14,7 +14,7 @@ test('display currency: query, country, geo, then USD',()=>{
  assert.equal(resolveDisplay({geo:'IN'}).currency,'INR')
  assert.deepEqual(resolveDisplay({geo:'DE'}),{currency:'EUR',via:'geo',country:'DE'})
  assert.deepEqual(resolveDisplay({}),{currency:'USD',via:'default',country:null})
- assert.equal(currencyForCountry('NO'),'EUR')
+ assert.equal(currencyForCountry('NO'),'NOK')
  assert.equal(currencyForCountry('US'),'USD')
 })
 

@@ -2,7 +2,7 @@
  *  Goes through the outbox, so with no provider configured it is recorded as "not sent" (dry-run) — never faked. */
 import {Ctx,Db,HttpError,audit,requireRole,today} from './core'
 import {istToUtc} from './schedule'
-import {normalizeMobile} from './patients'
+import {normalizeMobile,hospitalCountry} from './patients'
 const n=(v:any)=>Number(v||0)
 export async function closeoutReport(db:Db,hid:string,date=today()){const from=istToUtc(date,0),to=istToUtc(date,1440);const q=async(sql:string,p:any[]=[])=>(await db.query(sql,[hid,from,to,...p])).rows
  const one=async(sql:string,p:any[]=[])=>(await q(sql,p))[0]||{}
@@ -28,7 +28,7 @@ export async function closeoutReport(db:Db,hid:string,date=today()){const from=i
  return {date,patients:{new:n(pat.new_patients)},opd:{visits:n(opd.visits),seen:n(opd.seen),stillWaiting:n(opd.still_waiting),byDoctor:byDoc,appointments:n(appt.booked),noShow:n(appt.no_show)},ipd:{admitted:n(ipd.admitted),discharged:n(ipd.discharged),inpatients:n(ipd.inpatients),beds:n(ipd.beds),occupancyPct:n(ipd.beds)?Math.round(100*n(ipd.inpatients)/n(ipd.beds)):null},
   lab:{ordered:n(lab.ordered),reported:n(lab.reported),pending:n(lab.pending),importsPending:n(imp.lab_imports_pending)},pharmacy:{dispensed:n(ph.dispensed),undispensed:n(ph.undispensed),value:n(ph.pharmacy_value),lowStock:n(low.low_stock)},
   money:{invoices:n(billed.invoices),billed:n(billed.billed),discounts:n(billed.discounts),cancelledInvoices:n(cancelled.c),collected,byMode:pay.map((p:any)=>({mode:p.mode,count:p.n,amount:n(p.amount)})),refunded,refundsByMode:refunds.map((p:any)=>({mode:p.mode,count:p.n,amount:n(p.amount)})),byUser:byUser.map((x:any)=>({name:x.name,mode:x.mode,amount:n(x.amount)})),outstanding:n(dues.outstanding),openInvoices:n(dues.open_invoices)},claims:{created:n(claims.created),settled:n(claims.settled),settledAmount:n(claims.settled_amount),awaiting:n(claims.awaiting)}}}
-const inr=(v:number)=>'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:0})
+const inr=(v:number)=>''+v.toLocaleString('en-IN',{maximumFractionDigits:0})
 export function closeoutText(hospital:string,r:Awaited<ReturnType<typeof closeoutReport>>){const d=new Date(r.date+'T00:00:00Z').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
  const L=[`${hospital} — day close-out, ${d}`,'',`Collected ${inr(r.money.collected)}${r.money.byMode.length?' ('+r.money.byMode.map(m=>`${m.mode} ${inr(m.amount)}`).join(', ')+')':''} ${r.money.refunded?` after refunds of ${inr(r.money.refunded)}`:''} · Billed ${inr(r.money.billed)} · Discounts ${inr(r.money.discounts)}`,`Outstanding dues ${inr(r.money.outstanding)} on ${r.money.openInvoices} open bill(s)${r.money.cancelledInvoices?` · ${r.money.cancelledInvoices} bill(s) cancelled today`:''}`,
   `OPD: ${r.opd.visits} visits, ${r.opd.seen} seen${r.opd.stillWaiting?`, ${r.opd.stillWaiting} still in queue`:''} · New patients ${r.patients.new} · Appointments ${r.opd.appointments}${r.opd.noShow?` (${r.opd.noShow} no-show)`:''}`,...r.opd.byDoctor.map((x:any)=>`  · ${x.doctor}: ${x.visits} visits, ${x.seen} seen`),
@@ -36,7 +36,8 @@ export function closeoutText(hospital:string,r:Awaited<ReturnType<typeof closeou
   `Pharmacy: ${r.pharmacy.dispensed} Rx dispensed (${inr(r.pharmacy.value)}), ${r.pharmacy.undispensed} not collected${r.pharmacy.lowStock?` · ⚠ ${r.pharmacy.lowStock} medicine(s) at/below reorder level`:''}`,`Insurance: ${r.claims.created} new, ${r.claims.settled} settled (${inr(r.claims.settledAmount)}), ${r.claims.awaiting} awaiting insurer`]
  return L.join('\n')}
 export async function closeoutSettings(db:Db,ctx:Ctx,b?:any){requireRole(ctx,['admin']);if(b){const emails=(Array.isArray(b.emails)?b.emails:String(b.emails||'').split(/[,\s]+/)).map((e:string)=>e.trim().toLowerCase()).filter(Boolean);for(const e of emails)if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))throw new HttpError(400,'Invalid e-mail: '+e)
-  const was=(Array.isArray(b.whatsapp)?b.whatsapp:String(b.whatsapp||'').split(/[,;]+/)).map((m:string)=>m.trim()).filter(Boolean).map((m:string)=>{const x=normalizeMobile(m);if(!x)throw new HttpError(400,'Invalid mobile: '+m);return x})
+  const hc=await hospitalCountry(db,ctx.hospitalId)
+  const was=(Array.isArray(b.whatsapp)?b.whatsapp:String(b.whatsapp||'').split(/[,;]+/)).map((m:string)=>m.trim()).filter(Boolean).map((m:string)=>{const x=normalizeMobile(m,hc);if(!x)throw new HttpError(400,'Invalid mobile: '+m);return x})
   const t=String(b.time||'21:00');if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw new HttpError(400,'Time must be HH:MM (24h, IST).');if(emails.length+was.length>10)throw new HttpError(400,'At most 10 recipients.')
   await db.query('update hospitals set closeout_enabled=$2,closeout_emails=$3,closeout_whatsapp=$4,closeout_time=$5 where id=$1',[ctx.hospitalId,!!b.enabled,emails,was,t]);await audit(db,ctx,'closeout_settings','hospital',ctx.hospitalId,{enabled:!!b.enabled,recipients:emails.length+was.length,time:t})}
  const h=(await db.query('select closeout_enabled,closeout_emails,closeout_whatsapp,closeout_time from hospitals where id=$1',[ctx.hospitalId])).rows[0];return {enabled:h.closeout_enabled,emails:h.closeout_emails,whatsapp:h.closeout_whatsapp,time:h.closeout_time}}

@@ -1241,6 +1241,9 @@ html body button,html body .chip,html body .tabs button,html body .jobBtn,html b
 .cue-attn,.st.cancelled,.pill.danger,.pill.cue-attn{background:#fde8e8!important;color:#b42318!important}
 .hint{margin:6px 0 0;padding:8px 12px;border-radius:12px;font-size:15px}
 .langSwitch{display:flex;flex-wrap:wrap;gap:6px}
+.langSelect{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(0,0,0,.1);background:#fff;border-radius:999px;padding:4px 6px 4px 12px;max-width:100%}
+.langSelect select{border:0;background:transparent;font:inherit;font-size:15px;min-height:40px;padding:0 8px;cursor:pointer;max-width:100%}
+.langSelect select:focus{outline:none}.langSelect:focus-within{box-shadow:0 0 0 3px rgba(20,120,140,.25)}
 .langSwitch button{border:1px solid rgba(0,0,0,.08);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:15px;cursor:pointer}
 .langSwitch button.on{background:#0f172a;color:#fff;border-color:#0f172a}
 .tourBackdrop{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.28);display:flex;align-items:flex-end;justify-content:center;padding:16px}

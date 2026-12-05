@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useMemo,useState} from 'react'
-import {call,dt,subscriptionStatus} from '@/lib/client'
+import {call,dt,inr,subscriptionStatus} from '@/lib/client'
 import {NAV,Role} from '@/lib/nav'
 import {toast} from '@/lib/toast'
 import Avatar,{PhotoPicker} from './Avatar'
@@ -36,7 +36,7 @@ export default function UsersAccess(){const[users,setUsers]=useState<any[]>([]),
  <label>Department<input name="department" defaultValue={edit.department||''} placeholder="e.g. General Medicine"/></label>
  <label>Designation<input name="designation" defaultValue={edit.designation||''} placeholder="e.g. Consultant"/></label>
  {edit.role==='doctor'&&<label>Medical registration no.<input name="registrationNo" defaultValue={edit.registration_no||''} placeholder="e.g. DMC/12345"/></label>}
- {edit.role==='doctor'&&<label>Consultation fee<select name="consultationServiceId" defaultValue={edit.consultation_service_id||''}><option value="">Hospital default</option>{fees.map(s=><option key={s.id} value={s.id}>{s.name} · ₹{Number(s.price).toLocaleString('en-IN')}</option>)}</select></label>}
+ {edit.role==='doctor'&&<label>Consultation fee<select name="consultationServiceId" defaultValue={edit.consultation_service_id||''}><option value="">Hospital default</option>{fees.map(s=><option key={s.id} value={s.id}>{s.name} · {inr(s.price)}</option>)}</select></label>}
  <div className="span2"><PhotoPicker name={edit.full_name||''} value={edit.photoUrl!==undefined?edit.photoUrl:edit.photo_url} onChange={v=>setEdit({...edit,photoUrl:v})}/></div>
  {!edit.id&&<label>Temporary password (10+) *<input name="password" type="password" minLength={10} autoComplete="new-password" required/></label>}
  <div className="accessBox"><b>Modules this role can open</b><div>{access(edit.role).map(n=><span key={n} className="pill">{n}</span>)}</div></div>

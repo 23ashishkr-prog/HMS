@@ -1,4 +1,5 @@
 'use client'
+import {region} from '@/lib/region'
 import {useRef,useState} from 'react';import {call} from '@/lib/client';import {toast,toastErr} from '@/lib/toast'
 /** Scan the QR on an Aadhaar / ID card with the camera (BarcodeDetector) or a photo, and autofill registration.
  *  Photo without readable QR falls back to AI OCR when configured. Full ID numbers are never kept. */
@@ -11,5 +12,5 @@ export default function IdScan({onFields}:{onFields:(f:any)=>void}){const[open,s
  async function photo(e:any){const f=e.target.files?.[0];e.target.value='';if(!f)return
   if(W.BarcodeDetector){try{const bmp=await createImageBitmap(f);const r=await new W.BarcodeDetector({formats:['qr_code']}).detect(bmp);if(r[0]?.rawValue)return done({qr:r[0].rawValue})}catch{}}
   const url:string=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result));fr.readAsDataURL(f)});done({image:url})}
- return <><button type="button" className="ghost idScanBtn" onClick={cam} disabled={busy}>🪪 Scan ID / Aadhaar QR</button><input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={photo}/>
+ return <><button type="button" className="ghost idScanBtn" onClick={cam} disabled={busy}>🪪 {region().india?"Scan ID / Aadhaar QR":"Scan ID"}</button><input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={photo}/>
  {open&&<div className="idScanSheet" role="dialog" aria-label="Scan ID QR"><video ref={v} playsInline muted/><div className="row"><small>Point at the QR on the card</small><button type="button" className="ghost" onClick={()=>file.current?.click()}>Use photo</button><button type="button" onClick={close}>Cancel</button></div></div>}</>}

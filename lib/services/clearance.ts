@@ -13,7 +13,7 @@ export const DEPTS:{key:DeptKey;label:string;roles:Role[]}[]=[
  {key:'billing',label:'Billing (final)',roles:['billing','reception']}]
 const STAFF:Role[]=['reception','doctor','nurse','lab','pharmacy','billing']
 type Item={level:'ok'|'fail'|'info';text:string;link?:string}
-const inr=(n:number)=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+const inr=(n:number)=>''+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
 const can=(ctx:Ctx,roles:Role[])=>ctx.role==='admin'||roles.includes(ctx.role)
 const IST_TODAY="(date_trunc('day',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')"
 

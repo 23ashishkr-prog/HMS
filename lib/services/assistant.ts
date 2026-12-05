@@ -3,7 +3,7 @@ import {Ctx,Db,HttpError,audit,today} from './core';import {getSubscription} fro
 export type Stage='registered'|'waiting_doctor'|'in_consultation'|'lab_pending'|'pharmacy_pending'|'billing_pending'|'admitted'|'done'
 export const STAGE_LABEL:Record<Stage,string>={registered:'Registered',waiting_doctor:'Waiting for doctor',in_consultation:'In consultation',lab_pending:'Lab / radiology pending',pharmacy_pending:'Pharmacy pending',billing_pending:'Billing pending',admitted:'Admitted (IPD)',done:'Visit complete'}
 export type State={queue:any|null;ahead:number;admission:any|null;pendingOrders:any[];pendingRx:any[];due:number;unbilled:any[]}
-const rupee=(n:number)=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2})
+const rupee=(n:number)=>''+n.toLocaleString('en-IN',{maximumFractionDigits:2})
 /** Pure function: state → stage, next step and where to go. */
 export function journey(s:State){const due=s.due+s.unbilled.reduce((a,c)=>a+Number(c.price||0),0);const q=s.queue
  if(s.admission)return {stage:'admitted' as Stage,nextStep:`Admitted under ${s.admission.doctor}. Continue inpatient care.`,where:`${s.admission.ward} · Bed ${s.admission.bed_no}`}
@@ -44,7 +44,7 @@ export async function assistantLookup(db:Db,ctx:Ctx,query:string){const matches=
  if(secs.includes('clinical')){const v=(await db.query('select temperature_c,pulse,bp_systolic,bp_diastolic,spo2,weight_kg,recorded_at from vitals where hospital_id=$1 and patient_id=$2 order by recorded_at desc limit 1',[ctx.hospitalId,p.id])).rows[0]||null;const dx=(await db.query('select icd10_code,description,diagnosis_type,created_at from diagnoses where hospital_id=$1 and patient_id=$2 order by created_at desc limit 5',[ctx.hospitalId,p.id])).rows;const meds=(await db.query("select i.medicine_name,i.dose,i.frequency,i.duration from prescription_items i join prescriptions pr on pr.id=i.prescription_id where pr.hospital_id=$1 and pr.patient_id=$2 and pr.created_at>now()-interval '30 days' order by pr.created_at desc limit 10",[ctx.hospitalId,p.id])).rows;out.sections.clinical={vitals:v,diagnoses:dx,activeMeds:meds}}
  const A:{label:string;href:string;roles:string[];module:string;when:boolean}[]=[
   {label:'Check in / issue token',href:'/frontdesk?patient='+p.id,roles:['admin','reception'],module:'queue',when:!st.queue||st.queue.status==='checked'},
-  {label:`Collect payment${st.due>0?' ₹'+st.due:''}`,href:'/billing?patient='+p.id,roles:['admin','reception','billing'],module:'billing',when:st.due>0||st.unbilled.length>0},
+  {label:`Collect payment${st.due>0?' '+st.due:''}`,href:'/billing?patient='+p.id,roles:['admin','reception','billing'],module:'billing',when:st.due>0||st.unbilled.length>0},
   {label:'Open consultation',href:'/opd',roles:['admin','doctor'],module:'opd',when:!!st.queue&&st.queue.status!=='checked'&&(ctx.role==='admin'||st.queue.doctor_user_id===ctx.userId)},
   {label:'Record vitals',href:'/opd',roles:['nurse'],module:'opd',when:!!st.queue&&st.queue.status!=='checked'},
   {label:'Lab worklist',href:'/laboratory',roles:['admin','lab'],module:'lab',when:st.pendingOrders.length>0},
