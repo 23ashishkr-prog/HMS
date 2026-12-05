@@ -1604,3 +1604,17 @@ html body header.top button.mBrand:not(#_){text-align:left;background:transparen
 .labTat{margin-top:12px}
 /* Phone: the floating help button must not sit on top of the last quick action (e.g. Bills) or the last row of a page. */
 @media (max-width:767px){html body .wQuick{padding-right:64px}html body main{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}}
+/* QR self-registration form (patient phone) and the Home QR card. */
+.qreg .qform{display:flex;flex-direction:column;gap:14px}
+.qreg .qform label{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.qreg .qform input,.qreg .qform select,.qreg .qform textarea{font-size:16px;min-height:44px}
+.qreg .qlbl{display:block;font-size:14px;margin-bottom:6px}
+.qreg .qrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+@media (max-width:380px){.qreg .qrow{grid-template-columns:1fr}}
+.qreg .seg{display:flex}.qreg .seg button{flex:1;min-height:42px;font-size:16px!important}
+.qreg .qwho{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}.qreg .qwho legend{font-size:14px;margin-bottom:6px;padding:0}
+.qreg .qchips{margin-top:-6px;gap:6px;flex-wrap:wrap}.qreg .qchips .chip{min-height:34px;font-size:13px}
+.qreg .linkBtn{align-self:flex-start;margin-top:-6px;font-size:14px!important;font-weight:500!important;min-height:0!important;border:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+.qrHome{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.qrHome .qrMini{width:96px;height:96px;flex:none;background:#fff;border-radius:8px;padding:4px}.qrHome .qrMini svg{width:100%;height:100%;display:block}
+.qrHome .qrTxt{flex:1;min-width:180px}.qrHome .qrTxt h2{margin:0 0 4px;font-size:1rem}.qrHome .qrTxt p{margin:0 0 8px}

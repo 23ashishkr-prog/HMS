@@ -50,6 +50,7 @@ export default function Home(){const {t}=useI18n();const[role,setRole]=useState(
   {setup&&!setup.done&&!edit&&<Link className="setupNudge" href="/admin/settings?tab=setup"><b>Finish setting up · {setup.progress}%</b><span>{(n=>`${n} step${n===1?'':'s'} left`)(setup.steps.filter((x:any)=>!x.done&&!x.optional).length)} — open the setup wizard</span></Link>}
   {edit&&<div className="editBar"><span>Layout: {src==='user'?'your own':src==='hospital'?'hospital default':'role default'}</span><button className="ghost" onClick={async()=>{const x=await call('/api/home','PUT',{reset:true});setItems(x.layout);setSrc(x.source);toast('Reset to default')}}>Reset to default</button>
    {role==='admin'&&<span className="defRole">Set as hospital default for <select value={defRole} onChange={e=>setDefRole(e.target.value)}>{['admin','reception','doctor','nurse','lab','pharmacy','billing'].map(r=><option key={r}>{r}</option>)}</select><button className="ghost" onClick={async()=>{try{await call('/api/home','PUT',{scope:'hospital',role:defRole,layout:items});toast('Default saved for '+defRole)}catch(e:any){toast(e.message,'err')}}}>Save default</button></span>}</div>}
+  {(role==='admin'||role==='reception')&&!edit&&(!sub?.modules||sub.modules.includes('queue'))&&<QrRegisterCard role={role}/>}
   <LivePill/>
   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onEnd}><SortableContext items={items.map(i=>i.id)} strategy={rectSortingStrategy}><div id="today" className={'homeGrid'+(edit?' editing':'')}>
    {items.map(it=><Tile key={it.id} it={it} title={title(it.id)} edit={edit} d={data[it.id]} role={role} onSize={s=>save(items.map(x=>x.id===it.id?{...x,size:s}:x))} onRemove={()=>save(items.filter(x=>x.id!==it.id))}/>)}
@@ -59,3 +60,21 @@ export default function Home(){const {t}=useI18n();const[role,setRole]=useState(
 
 function TrialHome({sub}:{sub:any}){const n=sub.lifecycle?.trialDaysLeft;const name=sub.plan||'your plan';return <section className="card trialCard"><p className="eyebrow2">FREE TRIAL</p><h2>{n} day{n===1?'':'s'} left on {name}</h2><p>Your {name} trial ends {sub.trialEndsAt?new Date(sub.trialEndsAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}):'soon'}. Choose a paid plan before it ends. Your data stays — nothing is deleted when the trial expires.</p><Link className="primary btnLink" href="/admin/settings?tab=subscription">Choose a paid plan</Link></section>}
 function AiEntitlements({sub}:{sub:any}){const feats:any[]=sub.aiFeatures||[];if(!feats.length||feats.every(f=>f.included))return null;return <AiUpsellLine/>}
+
+const esc=(x:string)=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as any)[c])
+/** Small poster for the reception desk: hospital name, the QR and one line. Printed from a hidden frame so the page itself is not printed. */
+function printPoster(s:any){const html=`<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.hospital)} – scan to register</title><style>@page{size:A6;margin:8mm}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0b1f3a;text-align:center}.p{border:2px solid #0b1f3a;border-radius:14px;padding:16px 12px;max-width:100mm;margin:0 auto}h1{font-size:18pt;margin:0 0 4px}h2{font-size:15pt;margin:10px 0 2px}p{margin:0;font-size:10pt;color:#334}.q svg{width:62mm;height:62mm;display:block;margin:6px auto}</style></head><body><div class="p"><h1>${esc(s.hospital)}</h1><div class="q">${s.qrSvg}</div><h2>Scan to register</h2><p>New or returning patient? Fill a short form on your phone and get your token.</p></div></body></html>`
+ const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);const d=f.contentWindow!.document;d.open();d.write(html);d.close()
+ setTimeout(()=>{try{f.contentWindow!.focus();f.contentWindow!.print()}finally{setTimeout(()=>f.remove(),1000)}},250)}
+function QrRegisterCard({role}:{role:string}){const[s,setS]=useState<any>(null),[busy,setBusy]=useState(false)
+ useEffect(()=>{call('/api/settings/self-service').then(setS).catch(()=>{})},[])
+ if(!s)return null
+ const turnOn=async()=>{setBusy(true);try{setS(await call('/api/settings/self-service','PUT',{selfCheckin:true}));toast('Self-registration is on')}catch(e:any){toast(e.message,'err')}finally{setBusy(false)}}
+ return <section className="card pad qrHome" aria-label="Patient self-registration QR">
+  {s.selfCheckin&&<div className="qrMini" dangerouslySetInnerHTML={{__html:s.qrSvg}}/>}
+  <div className="qrTxt"><h2>Patient self-registration</h2>
+   {s.selfCheckin?<><p className="muted"><small>Patients scan this, fill a short form on their phone and get a token. They appear in today&apos;s queue for the nurse.</small></p>
+    <div className="chips"><button className="primary" onClick={()=>printPoster(s)}>Print QR</button><a className="chip" href={s.url} target="_blank" rel="noreferrer">Open form</a></div></>
+   :role==='admin'?<><p className="muted"><small>Let patients register themselves with a QR at reception — fewer forms at the desk.</small></p><button className="primary" disabled={busy} onClick={turnOn}>Turn on</button></>
+   :<p className="muted"><small>Self-registration is off. Ask your admin to turn it on.</small></p>}
+  </div></section>}
