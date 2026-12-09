@@ -2,176 +2,186 @@ import Link from 'next/link'
 import {PublicHeader, PublicLegal} from '@/components/PublicChrome'
 import {DemoForm} from '@/components/marketing/DemoForm'
 import {DeskTour} from '@/components/marketing/DeskTour'
+import {Glyph} from '@/components/marketing/Glyph'
 import {LazyJourney} from '@/components/marketing/LazyJourney'
 import {StickyDemo} from '@/components/marketing/StickyDemo'
 import './home.css'
 
-const FACILITIES = [
-  ['Clinic', 'A single doctor or a polyclinic'],
-  ['Nursing home', 'A small inpatient home'],
-  ['Hospital', 'Several specialties, with beds'],
-  ['Diagnostic centre', 'Lab and imaging'],
-]
+const CHIPS = [
+  ['opd', 'OPD'],
+  ['ipd', 'IPD'],
+  ['bill', 'Billing & GST'],
+  ['pharmacy', 'Pharmacy'],
+  ['lab', 'Lab'],
+  ['whatsapp', 'WhatsApp'],
+] as const
 
-const WA = [
-  ['Appointment reminder', 'The time, the doctor and a short note before the visit.'],
-  ['Prescription and lab report', 'The prescription and the report, in the same chat.'],
-  ['Bill', 'The GST invoice, when the patient wants it there.'],
-]
+const TILES = [
+  ...CHIPS,
+  ['abdm', 'ABDM/ABHA'],
+  ['reports', 'Reports'],
+] as const
 
 const STEPS = [
-  ['Book a free demo', 'A 20-minute video call, set up like your hospital.'],
-  ['Setup', 'Departments, doctors, fees, GST details and letterhead.'],
-  ['Train each desk', 'Front desk, doctor, billing, pharmacy and the ward, each on its own screen.'],
-  ['Go live', 'Start the day’s OPD on HMS.'],
+  ['1', 'Book demo'],
+  ['2', 'Set up'],
+  ['3', 'Train desks'],
+  ['4', 'Go live'],
+]
+
+const ROWS: [string, boolean, string][] = [
+  ['Registration', true, 'yes'],
+  ['Appointments', true, 'yes'],
+  ['OPD desk', true, 'yes'],
+  ['Billing & GST', false, 'yes'],
+  ['IPD', false, 'yes'],
+  ['Pharmacy', false, 'yes'],
+  ['Lab', false, 'yes'],
+  ['WhatsApp', false, 'yes'],
+  ['Support admin', false, 'add'],
 ]
 
 const FAQ = [
-  ['What does HMS include?', 'OPD, appointments and tokens, the doctor desk and e-prescription, billing with GST invoices, pharmacy, lab, IPD and discharge, and patient messages on WhatsApp.'],
-  ['Is HMS suitable for a small clinic?', 'Yes. A clinic can use registration, appointments, tokens and prescriptions.'],
-  ['Can patients get reports and bills on WhatsApp?', 'Yes, with the patient’s consent.'],
-  ['Does HMS support ABHA / ABDM?', 'HMS is ABDM/ABHA ready. An ABHA ID can be created or linked during registration.'],
-  ['Does it make GST invoices?', 'Yes. Consultation, tests, medicines and the bed can sit on one GST invoice.'],
-  ['Our staff are not comfortable with computers. Can they use it?', 'Each desk has one screen. Those screens are in English, Hindi, Kannada, Tamil, Telugu, Marathi and Bengali, and there is a first-login tour.'],
-  ['How much does HMS cost?', 'We share a quote after the free demo, based on your hospital’s size and the modules you need.'],
-  ['How do I book a demo?', 'Tap Book a free demo and share your name and mobile number. Our team will contact you to fix a time.'],
+  ['What is included?', 'OPD, IPD, billing, pharmacy, lab and WhatsApp.'],
+  ['A small clinic?', 'Yes. Registration, appointments, tokens and prescriptions.'],
+  ['WhatsApp?', 'Yes, with the patient’s consent.'],
+  ['ABHA?', 'HMS is ABDM/ABHA ready.'],
+  ['GST invoices?', 'Yes. One invoice for the visit.'],
+  ['Languages?', 'English, Hindi, Kannada, Tamil, Telugu, Marathi and Bengali.'],
+  ['What does it cost?', 'A quote after the free demo. No charge for the call.'],
+  ['How do we book?', 'Share your name and mobile. Our team will contact you to fix a time.'],
 ]
 
-export default function Welcome() {
-  return <main className="hm">
-    <PublicHeader
-      links={<><a href="#features">Features</a><a href="#how">How it works</a><a href="#plans">Plans</a><a href="#faq">FAQ</a><a className="homeDemo" href="#demo">Book a free demo</a></>}
-      end={<Link className="hmSign" href="/auth/login">Sign in</Link>}
-    />
-    <section className="hmHero" id="demo">
-      <div className="pubInner hmHeroGrid">
-        <div className="hmCopy">
-          <span className="hmEyebrow">Made for Indian hospitals &amp; clinics</span>
-          <h1>Run your whole hospital from one app.</h1>
-          <p>OPD, IPD, billing, pharmacy, lab and a patient app on WhatsApp. Made for Indian hospitals, from a single-doctor clinic to a multi-speciality hospital.</p>
-        </div>
-        <DemoForm/>
-        <div className="hmPerks">
-          <ul>
-            <li>Staff screens in English, Hindi, Kannada, Tamil, Telugu, Marathi and Bengali</li>
+function Mark({yes}:{yes:string}) {
+  if (yes === 'yes') return <span className="hmYes" aria-label="Included">✓</span>
+  if (yes === 'add') return <span className="hmAdd">Add-on</span>
+  return <span className="hmNo" aria-label="Not included">—</span>
+}
+
+export default function WelcomePage() {
+  return <div className="hm">
+    <PublicHeader links={<>
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#plans">Plans</a>
+      <a href="#faq">FAQ</a>
+      <a className="homeDemo" href="#demo">Book a free demo</a>
+    </>} end={<Link href="/login" className="hmSign">Sign in</Link>}/>
+    <main>
+      <section className="hmHero" id="demo">
+        <div className="pubInner hmHeroGrid">
+          <div className="hmCopy">
+            <p className="hmEyebrow">Indian hospitals & clinics</p>
+            <h1>Run your whole hospital from one app.</h1>
+            <p>OPD to discharge, on one record.</p>
+          </div>
+          <DemoForm/>
+          <ul className="hmChipsRow">
+            {CHIPS.map(([icon, label]) => <li key={label}><Glyph name={icon}/>{label}</li>)}
           </ul>
-          <p className="hmChipsRow">ABDM/ABHA ready · GST invoices · DPDP consent · Works on phone, tablet and PC</p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section className="hmBand hmReveal" aria-label="Built for">
-      <div className="pubInner">
-        <p className="hmKicker">Built for</p>
-        <ul className="hmBuilt">
-          {FACILITIES.map(([name, note]) => <li key={name}><b>{name}</b><span>{note}</span></li>)}
-        </ul>
-      </div>
-    </section>
-
-    <section className="hmSection hmReveal" id="video">
-      <div className="pubInner">
-        <h2>Watch one patient go through your hospital.</h2>
-        <p className="hmLead">A short, silent tour of HMS, from the front desk to the bill, the pharmacy and WhatsApp. Mrs. Priya S. is a sample patient.</p>
-        <LazyJourney/>
-        <a className="hmBtn" href="#demo">Book a free demo</a>
-      </div>
-    </section>
-
-    <section className="hmSection hmReveal" id="features">
-      <div className="pubInner">
-        <h2>One HMS for every desk in your hospital.</h2>
-        <p className="hmLead">Each desk gets its own simple screen, and everyone works from the same patient record.</p>
-        <DeskTour/>
-      </div>
-    </section>
-
-    <section className="hmSection hmReveal">
-      <div className="pubInner">
-        <h2>Your patients already use WhatsApp. HMS meets them there.</h2>
-        <div className="hmWa">
-          {WA.map(([title, copy], index) => <article key={title} className="hmCard" style={{animationDelay: `${index * 60}ms`}}>
-            <div className="hmPhoneMock" aria-hidden><b>{title}</b><span>With consent</span></div>
-            <h3>{title}</h3>
-            <p>{copy}</p>
-          </article>)}
+      <section className="hmBand">
+        <div className="pubInner">
+          <h2>Every desk</h2>
+          <p className="hmLead">One record for the whole hospital.</p>
+          <ul className="hmTiles">
+            {TILES.map(([icon, label]) => <li key={label}><Glyph name={icon}/><b>{label}</b></li>)}
+          </ul>
         </div>
-        <p className="hmFine">Sent only with the patient’s consent.</p>
-      </div>
-    </section>
+      </section>
 
-    <section className="hmSection">
-      <div className="pubInner hmTrust hmReveal">
-        <h2>What happens if we get stuck?</h2>
-        <p>Ask us this on the demo call. Here is how we work.</p>
-        <div className="hmTrustGrid">
-          <article><h3>Setup help</h3><p>On the demo we go through departments, doctors, fees and letterhead with you.</p></article>
-          <article><h3>Training in your language</h3><p>Staff screens in 7 Indian languages, plus a first-login tour.</p></article>
-          <article><h3>ABDM/ABHA ready</h3><p>GST invoices, and WhatsApp messages only with the patient’s consent.</p></article>
+      <section className="hmSection" id="video">
+        <div className="pubInner">
+          <h2>One patient. One visit.</h2>
+          <p className="hmLead">A silent tour. Mrs. Priya S. is a sample.</p>
+          <LazyJourney/>
+          <a className="hmBtn" href="#demo">Book a free demo</a>
         </div>
-        <a className="hmBtn hmBtnLight" href="#demo">Book a free demo</a>
-      </div>
-    </section>
+      </section>
 
-    <section className="hmSection hmReveal" id="how">
-      <div className="pubInner">
-        <h2>From the demo call to the first OPD.</h2>
-        <ol className="hmSteps">
-          {STEPS.map(([title, copy], index) => <li key={title}><span>{index + 1}</span><h3>{title}</h3><p>{copy}</p></li>)}
-        </ol>
-      </div>
-    </section>
-
-    <section className="hmSection hmReveal" id="plans">
-      <div className="pubInner">
-        <h2>Two simple options.</h2>
-        <p className="hmLead">Not sure which fits? We will recommend one on the demo call.</p>
-        <div className="hmPlans">
-          <article className="hmCard">
-            <h3>Clinic</h3>
-            <p>For clinics, polyclinics and small nursing homes running OPD.</p>
-            <ul>
-              <li>Patient registration and the patient record</li>
-              <li>Appointments, online booking and the token queue</li>
-              <li>Doctor OPD desk and e-prescription</li>
-              <li>Front-desk check-in</li>
-            </ul>
-            <a className="hmBtn" href="#demo" data-interest="Clinic">Book a free demo</a>
-          </article>
-          <article className="hmCard hmHot">
-            <span className="hmTag">Full hospital</span>
-            <h3>Hospital</h3>
-            <p>For hospitals with IPD, a pharmacy and a lab.</p>
-            <ul>
-              <li>Everything in Clinic</li>
-              <li>Billing with GST invoices, insurance and TPA</li>
-              <li>IPD: beds, nursing, discharge</li>
-              <li>Pharmacy: stock and expiry</li>
-              <li>Laboratory and radiology worklists</li>
-              <li>WhatsApp for patients, and an AI assistant the doctor checks</li>
-              <li>You can add one dedicated support admin</li>
-            </ul>
-            <a className="hmBtn" href="#demo" data-interest="Hospital">Book a free demo</a>
-          </article>
+      <section className="hmSection" id="features">
+        <div className="pubInner">
+          <h2>See each desk</h2>
+          <p className="hmLead">The same patient, on every screen.</p>
+          <DeskTour/>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section className="hmSection hmReveal" id="faq">
-      <div className="pubInner hmFaq">
-        <h2>Questions hospitals ask us.</h2>
-        {FAQ.map(([q, a]) => <details key={q} name="hms-faq"><summary>{q}</summary><p>{a}</p></details>)}
-      </div>
-    </section>
+      <section className="hmSection">
+        <div className="pubInner">
+          <h2>On WhatsApp</h2>
+          <p className="hmLead">Only with the patient’s consent.</p>
+          <ul className="hmTiles hmTiles3">
+            <li><Glyph name="whatsapp"/><b>Reminder</b></li>
+            <li><Glyph name="whatsapp"/><b>Prescription</b></li>
+            <li><Glyph name="bill"/><b>Bill</b></li>
+          </ul>
+        </div>
+      </section>
 
-    <section className="hmSection">
-      <div className="pubInner hmFinal hmReveal">
-        <h2>See HMS set up for a hospital like yours.</h2>
-        <p>A 20-minute video call. We register a patient, write a prescription and make a bill, the way your hospital works.</p>
-        <a className="hmBtn" href="#demo">Book a free demo</a>
-      </div>
-    </section>
+      <section className="hmSection hmTrust">
+        <div className="pubInner">
+          <h2>With you</h2>
+          <p className="hmLead">Setup, training, seven languages.</p>
+          <ul className="hmTiles hmTiles3">
+            <li><Glyph name="setup"/><b>Setup</b></li>
+            <li><Glyph name="lang"/><b>7 languages</b></li>
+            <li><Glyph name="abdm"/><b>ABDM/ABHA</b></li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="hmSection" id="how">
+        <div className="pubInner">
+          <h2>How it works</h2>
+          <ol className="hmSteps">
+            {STEPS.map(([n, label]) => <li key={n}><span>{n}</span><b>{label}</b></li>)}
+          </ol>
+        </div>
+      </section>
+
+      <section className="hmSection" id="plans">
+        <div className="pubInner">
+          <h2>Two options</h2>
+          <p className="hmLead">We suggest one on the call.</p>
+          <table className="hmCompare">
+            <thead><tr><th></th><th>Clinic</th><th>Hospital</th></tr></thead>
+            <tbody>
+              {ROWS.map(([label, clinic, hospital]) => <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{clinic ? <Mark yes="yes"/> : <Mark yes="no"/>}</td>
+                <td>{hospital === 'yes' ? <Mark yes="yes"/> : <Mark yes="add"/>}</td>
+              </tr>)}
+            </tbody>
+          </table>
+          <div className="hmPlanBtns">
+            <a className="hmBtn" data-interest="Clinic" href="#demo"><small>Clinic</small>Book a free demo</a>
+            <a className="hmBtn" data-interest="Hospital" href="#demo"><small>Hospital</small>Book a free demo</a>
+          </div>
+        </div>
+      </section>
+
+      <section className="hmSection" id="faq">
+        <div className="pubInner hmFaq">
+          <h2>Questions</h2>
+          {FAQ.map(([q, a]) => <details key={q} name="hms-faq">
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>)}
+        </div>
+      </section>
+
+      <section className="hmSection">
+        <div className="pubInner hmFinal">
+          <h2>See it on a call.</h2>
+          <p>Twenty minutes. Your hospital.</p>
+          <a className="hmBtn hmBtnLight" href="#demo">Book a free demo</a>
+        </div>
+      </section>
+    </main>
     <PublicLegal/>
     <StickyDemo/>
-  </main>
+  </div>
 }

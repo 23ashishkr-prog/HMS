@@ -4,7 +4,7 @@ import type {Metadata} from 'next'
 // Google should rank, so this page points its canonical there instead of competing with it.
 const productPage='https://www.greynova.in/hms'
 const title='HMS: Hospital management software | GreyNova'
-const description='OPD, IPD, billing, pharmacy, lab and a patient app on WhatsApp. Book a free demo of HMS for your hospital or clinic.'
+const description='OPD, IPD, billing, pharmacy, lab and WhatsApp. Book a free HMS demo.'
 
 export const metadata:Metadata={
   title,
