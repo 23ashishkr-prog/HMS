@@ -68,7 +68,7 @@ export function DemoForm() {
 
   return <form className="hmForm" id="demo-form" onSubmit={submit}>
     <h2>Book a free demo</h2>
-    <p>A 20-minute video call. We show HMS set up like your hospital.</p>
+    <p>A 20-minute video call.</p>
     <div className="hmStepLabel">Step {step} of 2</div>
     {step === 1 ? <>
       <fieldset>
@@ -76,7 +76,7 @@ export function DemoForm() {
         <div className="hmChips">
           {FACILITIES.map(item => <button key={item} type="button" className={'hmChip' + (facility === item ? ' on' : '')} aria-pressed={facility === item} onClick={() => {setFacility(item); setMsg('')}}>{item}</button>)}
         </div>
-        <small>We tailor the demo to your setup.</small>
+        <small>Matched to your setup.</small>
       </fieldset>
       <button className="primary full" type="submit">Continue</button>
     </> : <>
@@ -92,6 +92,6 @@ export function DemoForm() {
       <button type="button" className="hmBack" onClick={() => {setStep(1); setMsg('')}}>Back</button>
     </>}
     {msg ? <div className="authMessage" role="alert">{msg}</div> : null}
-    <p className="hmFine">We use your details only to arrange your demo. No charge. No need to decide on the call.</p>
+    <p className="hmFine">No charge. No need to decide on the call.</p>
   </form>
 }
