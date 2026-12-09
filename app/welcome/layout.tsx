@@ -3,8 +3,8 @@ import type {Metadata} from 'next'
 // /hms/welcome is the app's front door. GreyNova's /hms marketing page is the product page
 // Google should rank, so this page points its canonical there instead of competing with it.
 const productPage='https://www.greynova.in/hms'
-const title='Hospital Cloud: Hospital Management Software | GreyNova'
-const description='Front desk, doctor desk with voice notes, pharmacy, lab, IPD and billing for hospitals and clinics, with WhatsApp reminders.'
+const title='HMS: Hospital management software | GreyNova'
+const description='OPD, IPD, billing, pharmacy, lab and a patient app on WhatsApp. Book a free demo of HMS for your hospital or clinic.'
 
 export const metadata:Metadata={
   title,

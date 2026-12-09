@@ -14,6 +14,7 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   basePath: '/hms',
+  transpilePackages: ['remotion', '@remotion/player'],
   async redirects() {
     return [
       // Owner/dev visits to the bare Vercel host land on the app. GreyNova does not proxy "/".

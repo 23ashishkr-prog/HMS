@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label="One patient. One visit. One HMS.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0fdfa"/>
+      <stop offset="0.55" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f5f5f7"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="12" y1="88" x2="88" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B2A5B"/>
+      <stop offset="0.45" stop-color="#1FB6C9"/>
+      <stop offset="1" stop-color="#FF7A6B"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <g transform="translate(592 210)">
+    <path d="M36 30C36 13 64 13 64 30Q64 36 70 36C87 36 87 64 70 64Q64 64 64 70C64 87 36 87 36 70Q36 64 30 64C13 64 13 36 30 36Q36 36 36 30Z" fill="url(#mark)"/>
+  </g>
+  <text x="640" y="390" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="54" font-weight="650" fill="#0f172a">One patient. One visit. One HMS.</text>
+  <text x="640" y="450" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24" fill="#64748b">Mrs. Priya S., 38 · a sample visit</text>
+</svg>
