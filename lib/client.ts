@@ -1,5 +1,8 @@
 'use client'
 /** Browser helper: all screens read/write through the real API. */
+import {money,region,setRegion,currencySymbol} from './region'
+// The last hospital country seen on this device, so amounts show in the right currency before /me answers.
+if(typeof window!=='undefined'){try{const c=localStorage.getItem('hms.country');if(c)setRegion(c)}catch{}}
 import {withBase} from './basePath'
 /** Same method+URL+body within a 20-second window → same Idempotency-Key, so a double click / double submit never creates twice. */
 export function idemKey(method:string,url:string,body:string,now=Date.now()){let h=2166136261;for(const c of method+'|'+url+'|'+body+'|'+Math.floor(now/20000)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'k-'+h.toString(36)+'-'+Math.floor(now/20000).toString(36)}
@@ -27,15 +30,18 @@ export async function call<T=any>(url:string,method='GET',body?:unknown,opts:{ke
  const corr=[...(j.corrections||[]),...(j.patient?.corrections||[])],sug=[...(j.suggestions||[]),...(j.patient?.suggestions||[])];if((corr.length||sug.length)&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('hms:corrections',{detail:{corrections:[...new Set(corr)],suggestions:sug}}))
  return j}
 export const formObj=(e:React.FormEvent<HTMLFormElement>)=>Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string,string>
-export const inr=(n:unknown)=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
-export const dt=(s?:string)=>s?new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—'
+/** Money in the hospital's currency (₹ / AED / $), set from the signed-in hospital's country. */
+export const inr=(n:unknown)=>money(n)
+/** The hospital's currency symbol for field labels: "Amount (AED)". */
+export const cur=()=>currencySymbol()
+export const dt=(s?:string)=>s?new Date(s).toLocaleString(region().locale,{timeZone:'Asia/Kolkata'}):'—'
 
 /** Shared, de-duplicated "who am I" lookup: the shell and the page reuse one request (refreshed after 30 s). */
 let meP:Promise<any>|null=null,meAt=0
 /** Offline: the last signed-in viewer kept on this device, so the desks still open with no internet. */
 const offlineOr=(k:string,p:()=>Promise<any>)=>forcedOffline()&&cacheGet(k)!==undefined?Promise.resolve(cacheGet(k)):p().then(x=>{if(x)cachePut(k,x);return x},e=>{if(isNet(e)&&cacheGet(k)!==undefined){netDown();return cacheGet(k)}throw e})
 const isNet=(e:any)=>e instanceof TypeError
-export function me():Promise<any>{if(!meP||Date.now()-meAt>30000){meAt=Date.now();meP=offlineOr('me',()=>fetch(withBase('/api/auth/me'),{cache:'no-store',credentials:'include'}).then(async r=>{if(!r.ok){const e:any=new Error('Unauthenticated');e.status=r.status;throw e}return r.json()}));meP.catch(()=>{meP=null})}return meP}
+export function me():Promise<any>{if(!meP||Date.now()-meAt>30000){meAt=Date.now();meP=offlineOr('me',()=>fetch(withBase('/api/auth/me'),{cache:'no-store',credentials:'include'}).then(async r=>{if(!r.ok){const e:any=new Error('Unauthenticated');e.status=r.status;throw e}return r.json()}));meP.then((x:any)=>{if(x?.country){setRegion(x.country);try{localStorage.setItem('hms.country',x.country)}catch{}}}).catch(()=>{meP=null})}return meP}
 export function clearMe(){meP=null;subP=null}
 let subP:Promise<any>|null=null,subAt=0
 /** Plan/modules for the shell and home. One request shared for 60s so a page change does not refetch it. */

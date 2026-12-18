@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server'
-import {dailyRates,resolveDisplay} from '@/lib/fx'
+import {dailyRates,resolveDisplay,FALLBACK_PER_INR} from '@/lib/fx'
 import {NO_STORE} from '@/lib/api'
+import {geoCountry} from '@/lib/region'
 
 export const runtime='nodejs'
 export const dynamic='force-dynamic'
@@ -11,7 +12,7 @@ export async function GET(req:Request){
  const pick=resolveDisplay({
   currency:url.searchParams.get('currency'),
   country:url.searchParams.get('country'),
-  geo:req.headers.get('x-vercel-ip-country'),
+  geo:geoCountry(req.headers),
  })
  if(pick.currency==='INR'){
   return NextResponse.json({currency:'INR',via:pick.via,country:pick.country,approximate:false,fx:'inr',perInr:null,asOf:new Date().toISOString().slice(0,10)},{headers:NO_STORE})
@@ -20,7 +21,7 @@ export async function GET(req:Request){
  let fx:'live'|'fallback'|'unavailable'='unavailable'
  try{
   const rates=await dailyRates()
-  const n=rates.rates[pick.currency as 'USD'|'GBP'|'EUR']
+  const n=rates.rates[pick.currency]??FALLBACK_PER_INR[pick.currency]
   if(n>0){perInr=n;fx=rates.fx}
  }catch{perInr=null;fx='unavailable'}
  return NextResponse.json({

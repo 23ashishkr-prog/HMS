@@ -5,6 +5,8 @@ import {DeskTour} from '@/components/marketing/DeskTour'
 import {Glyph} from '@/components/marketing/Glyph'
 import {LazyJourney} from '@/components/marketing/LazyJourney'
 import {StickyDemo} from '@/components/marketing/StickyDemo'
+import {headers} from 'next/headers'
+import {geoCountry, regionFor} from '@/lib/region'
 import './home.css'
 
 const CHIPS = [
@@ -52,13 +54,33 @@ const FAQ = [
   ['How do we book?', 'Share your name and mobile. Our team will contact you to fix a time.'],
 ]
 
+/** India keeps GST, UPI, ABDM/ABHA and Indian languages; every other country sees neutral, local wording. */
+const WORLD: Record<string, string> = {
+  'Billing & GST': 'Billing',
+  'ABDM/ABHA': 'Integrations',
+  'HMS is ABDM/ABHA ready.': '',
+  'Yes. One invoice for the visit.': 'Yes. One tax invoice for the visit.',
+  'English, Hindi, Kannada, Tamil, Telugu, Marathi and Bengali.': 'English, with more languages on request.',
+  'Setup, training, seven languages.': 'Setup, training and support.',
+  '7 languages': 'Training',
+}
+const world = (s: string) => WORLD[s] ?? s
+
 function Mark({yes}:{yes:string}) {
   if (yes === 'yes') return <span className="hmYes" aria-label="Included">✓</span>
   if (yes === 'add') return <span className="hmAdd">Add-on</span>
   return <span className="hmNo" aria-label="Not included">—</span>
 }
 
-export default function WelcomePage() {
+export default async function WelcomePage({searchParams}:{searchParams?: Promise<Record<string, string | string[] | undefined>>}) {
+  const q = (await searchParams)?.country
+  const R = regionFor((typeof q === 'string' && q) || geoCountry(await headers()) || 'IN')
+  const IN = R.india
+  const t = (s: string) => IN ? s : world(s)
+  const chips = CHIPS.map(([i, l]) => [i, t(l)] as const)
+  const tiles = TILES.map(([i, l]) => [i, t(l)] as const).filter(([i]) => IN || i !== 'abdm')
+  const rows = ROWS.map(([l, c, h]) => [t(l), c, h] as [string, boolean, string])
+  const faq = FAQ.filter(([q]) => IN || q !== 'ABHA?').map(([q, a]) => [IN || q !== 'GST invoices?' ? q : 'Tax invoices?', t(a)])
   return <div className="hm">
     <PublicHeader links={<>
       <a href="#features">Features</a>
@@ -71,13 +93,13 @@ export default function WelcomePage() {
       <section className="hmHero" id="demo">
         <div className="pubInner hmHeroGrid">
           <div className="hmCopy">
-            <p className="hmEyebrow">Indian hospitals & clinics</p>
+            <p className="hmEyebrow">{IN ? 'Indian hospitals & clinics' : 'Hospitals & clinics'}</p>
             <h1>Run your whole hospital from one app.</h1>
             <p>OPD to discharge, on one record.</p>
           </div>
           <DemoForm/>
           <ul className="hmChipsRow">
-            {CHIPS.map(([icon, label]) => <li key={label}><Glyph name={icon}/>{label}</li>)}
+            {chips.map(([icon, label]) => <li key={label}><Glyph name={icon}/>{label}</li>)}
           </ul>
         </div>
       </section>
@@ -87,7 +109,7 @@ export default function WelcomePage() {
           <h2>Every desk</h2>
           <p className="hmLead">One record for the whole hospital.</p>
           <ul className="hmTiles">
-            {TILES.map(([icon, label]) => <li key={label}><Glyph name={icon}/><b>{label}</b></li>)}
+            {tiles.map(([icon, label]) => <li key={label}><Glyph name={icon}/><b>{label}</b></li>)}
           </ul>
         </div>
       </section>
@@ -105,7 +127,7 @@ export default function WelcomePage() {
         <div className="pubInner">
           <h2>See each desk</h2>
           <p className="hmLead">The same patient, on every screen.</p>
-          <DeskTour/>
+          <DeskTour india={IN}/>
         </div>
       </section>
 
@@ -124,11 +146,11 @@ export default function WelcomePage() {
       <section className="hmSection hmTrust">
         <div className="pubInner">
           <h2>With you</h2>
-          <p className="hmLead">Setup, training, seven languages.</p>
+          <p className="hmLead">{t('Setup, training, seven languages.')}</p>
           <ul className="hmTiles hmTiles3">
             <li><Glyph name="setup"/><b>Setup</b></li>
-            <li><Glyph name="lang"/><b>7 languages</b></li>
-            <li><Glyph name="abdm"/><b>ABDM/ABHA</b></li>
+            <li><Glyph name="lang"/><b>{t('7 languages')}</b></li>
+            {IN && <li><Glyph name="abdm"/><b>ABDM/ABHA</b></li>}
           </ul>
         </div>
       </section>
@@ -149,7 +171,7 @@ export default function WelcomePage() {
           <table className="hmCompare">
             <thead><tr><th></th><th>Clinic</th><th>Hospital</th></tr></thead>
             <tbody>
-              {ROWS.map(([label, clinic, hospital]) => <tr key={label}>
+              {rows.map(([label, clinic, hospital]) => <tr key={label}>
                 <th scope="row">{label}</th>
                 <td>{clinic ? <Mark yes="yes"/> : <Mark yes="no"/>}</td>
                 <td>{hospital === 'yes' ? <Mark yes="yes"/> : <Mark yes="add"/>}</td>
@@ -166,7 +188,7 @@ export default function WelcomePage() {
       <section className="hmSection" id="faq">
         <div className="pubInner hmFaq">
           <h2>Questions</h2>
-          {FAQ.map(([q, a]) => <details key={q} name="hms-faq">
+          {faq.map(([q, a]) => <details key={q} name="hms-faq">
             <summary>{q}</summary>
             <p>{a}</p>
           </details>)}

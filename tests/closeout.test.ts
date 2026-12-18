@@ -11,7 +11,7 @@ test('close-out: figures, settings validation, dry-run send, dedupe, schedule',a
  const p=await registerPatient(db,rec,{fullName:'Day Pt',mobile:'9876500441'});await checkIn(db,rec,{patientId:p.id,doctorId:doc.userId})
  const inv=await createInvoice(db,bill,{patientId:p.id,items:[{description:'Consult',unitPrice:500},{description:'CBC',unitPrice:300}]});const iid=inv.id||inv.invoice?.id;await recordPayment(db,bill,iid,{amount:600,mode:'upi'})
  const r=await closeoutReport(db,h.hospitalId);assert.equal(r.patients.new,1);assert.equal(r.opd.visits,1);assert.equal(r.money.billed,800);assert.equal(r.money.collected,600);assert.equal(r.money.outstanding,200);assert.equal(r.money.byMode[0].mode,'upi');assert.equal(r.opd.byDoctor[0].doctor,'Dr C')
- assert.match(closeoutText('Close Hosp',r),/Collected ₹600 \(upi ₹600\)/)
+ assert.match(closeoutText('Close Hosp',r),/Collected 600 \(upi 600\)/)
  await assert.rejects(closeoutSettings(db,rec,{}),(e:any)=>e.status===403);await assert.rejects(closeoutSettings(db,admin,{emails:'bad'}),(e:any)=>e.status===400);await assert.rejects(closeoutSettings(db,admin,{time:'9pm'}),(e:any)=>e.status===400)
  await closeoutSettings(db,admin,{enabled:true,emails:'owner@x.in, acct@x.in',whatsapp:'9876500000',time:'21:00'})
  const s=await sendCloseout(db,h.hospitalId);assert.equal(s.queued,3);assert.equal((await sendCloseout(db,h.hospitalId)).queued,0)

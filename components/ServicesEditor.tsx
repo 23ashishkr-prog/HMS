@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useState} from 'react';import {call,formObj,inr} from '@/lib/client';import {toast} from '@/lib/toast'
+import {useEffect,useState} from 'react';import {call,cur,formObj,inr} from '@/lib/client';import {toast} from '@/lib/toast'
 const CATS=['consultation','lab','radiology','procedure','bed','pharmacy','other'],RATES=[0,5,12,18,28,40]
 /** Settings → Services: list, search, edit price/name/tax of existing services, switch them off, and add new ones. Admin only. */
 export default function ServicesEditor(){const[svc,setSvc]=useState<any[]>([]),[q,setQ]=useState(''),[cat,setCat]=useState(''),[off,setOff]=useState(false),[edit,setEdit]=useState<string|null>(null),[d,setD]=useState<any>({}),[busy,setBusy]=useState(false)
@@ -23,5 +23,5 @@ export default function ServicesEditor(){const[svc,setSvc]=useState<any[]>([]),[
   :<tr key={x.id} className={x.active?'':'svcOff'}><td>{x.code}</td><td>{x.name}{!x.active&&<small className="muted"> · off</small>}</td><td>{x.category}</td><td><b>{inr(x.price)}</b></td><td>{x.sac_code}</td><td>{Number(x.gst_rate)}%</td>
    <td className="nowrap"><button className="small" onClick={()=>start(x)}>Edit</button> <button className="small" disabled={busy} onClick={()=>save(x,{active:!x.active})}>{x.active?'Switch off':'Switch on'}</button></td></tr>)}</tbody></table></div>
   {svc.length===0?<p className="emptyState">Add your consultation fees, lab tests and radiology studies here.</p>:rows.length===0&&<p className="emptyState">No service matches.</p>}
-  <h3>Add a service</h3><form className="formGrid" onSubmit={add}><label>Code *<input name="code" required/></label><label>Name *<input name="name" required/></label><label>Category<select name="category">{CATS.map(c=><option key={c}>{c}</option>)}</select></label><label>Price ₹ *<input name="price" type="number" step="0.01" min="0" required/></label><label>SAC code<input name="sac" inputMode="numeric" placeholder="9993"/></label><label>GST rate<select name="gstRate" defaultValue="0">{RATES.map(r=><option key={r} value={r}>{r}%</option>)}</select></label><button className="primary">Add</button></form>
+  <h3>Add a service</h3><form className="formGrid" onSubmit={add}><label>Code *<input name="code" required/></label><label>Name *<input name="name" required/></label><label>Category<select name="category">{CATS.map(c=><option key={c}>{c}</option>)}</select></label><label>Price ({cur()}) *<input name="price" type="number" step="0.01" min="0" required/></label><label>SAC code<input name="sac" inputMode="numeric" placeholder="9993"/></label><label>GST rate<select name="gstRate" defaultValue="0">{RATES.map(r=><option key={r} value={r}>{r}%</option>)}</select></label><button className="primary">Add</button></form>
  </div>}

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import {normCountry,regionFor} from '../region'
 import {Ctx,Db,HttpError,audit,opt,required,requireRole} from './core'
 import {BASIC_STAFF_ROLES,canonicalPlan,TRIAL_DAYS,upgradeLabel,PlanCode,PLAN_CODES,PLAN_PRICE_INR,PLAN_ANNUAL_INR,PLAN_SUPPORT_ADMINS,isContactSalesPlan,trialPlanFromParam,aiFeaturesFor} from '../plans'
 import {assertTrialAvailable,recordTrialClaim} from './trialIdentity'
@@ -12,7 +13,9 @@ import {envPaymentsConfigured,paymentsConfiguredAsync} from './platformGateway'
 /** Per-request memo so the api() gate and requireModule() share one subscription lookup. */
 const subMemo=new WeakMap<object,any>()
 export function memoSubscription(ctx:object,sub:any){subMemo.set(ctx,sub)}
-export async function getSubscription(db:Db,hospitalId:string){const r=await db.query('select s.*,p.name plan_name,p.modules,p.max_users,p.max_patients,p.included_support_admins from subscriptions s join plans p on p.code=s.plan_code where s.hospital_id=$1',[hospitalId]);const s=r.rows[0];if(!s)return null;const lc=lifecycleView(s)!;return {...s,usable:!lc.onHold&&['active','trialing'].includes(s.status),readOnly:!!lc.readOnly,trialOver:lc.onHold,lifecycle:lc}}
+/** Modules that only make sense in India (ABDM / ABHA health records). Hidden for hospitals in other countries. */
+export const INDIA_ONLY_MODULES=['abdm']
+export async function getSubscription(db:Db,hospitalId:string){const r=await db.query('select s.*,p.name plan_name,p.modules,p.max_users,p.max_patients,p.included_support_admins,h.country from subscriptions s join plans p on p.code=s.plan_code join hospitals h on h.id=s.hospital_id where s.hospital_id=$1',[hospitalId]);const s=r.rows[0];if(!s)return null;if(s.country&&s.country!=='IN')s.modules=(s.modules||[]).filter((m:string)=>!INDIA_ONLY_MODULES.includes(m));const lc=lifecycleView(s)!;return {...s,usable:!lc.onHold&&['active','trialing'].includes(s.status),readOnly:!!lc.readOnly,trialOver:lc.onHold,lifecycle:lc}}
 export function entitlements(s:any){const mods:string[]=s?.modules||[];const has=(m:string)=>mods.includes(m);const code=((PLAN_CODES as readonly string[]).includes(s?.plan_code)?s.plan_code:'clinic') as PlanCode;const ai=code==='ai_engage'||code==='engage'||code==='engage_support';return {planCode:code,planName:s?.plan_name,modules:mods,has,clinic:code==='clinic',basicOps:code!=='clinic',aiEngage:ai,supportAdmins:Number(s?.included_support_admins??PLAN_SUPPORT_ADMINS[code]??0),aiFeatures:aiFeaturesFor(code),upgradeFor:upgradeLabel}}
 /** Central feature gate: every module API calls this with the session's hospital. */
 export async function requireModule(db:Db,ctx:Ctx,module:Module){const s=subMemo.has(ctx)?subMemo.get(ctx):await getSubscription(db,ctx.hospitalId);if(!s||!s.usable)throw new HttpError(402,'Account on hold: subscription inactive or trial ended. Renew to continue.');if(!s.modules.includes(module))throw new HttpError(402,`${upgradeLabel(module)} (your plan: ${s.plan_name}).`);return s}
@@ -29,30 +32,34 @@ export async function generateHospitalCode(db:Db,name:string){const c=codeCandid
  throw new HttpError(409,'Could not generate a hospital code. Please contact support.')}
 const slug=(s:string)=>s.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)
 /** Public onboarding: creates tenant + first admin + trial subscription. */
+/** The hospital's tax registration (stored in the gstin column): GSTIN format is checked only for India. */
+function taxId(country:string,v:unknown){const s=opt(v as any)?.toUpperCase().replace(/\s+/g,'')||null;if(!s)return null;const r=regionFor(country)
+ if(r.india){if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s))throw new HttpError(400,'GSTIN format is invalid.');return s}
+ if(country==='AE'&&!/^\d{15}$/.test(s))throw new HttpError(400,'TRN must be 15 digits.');if(s.length>30)throw new HttpError(400,r.taxId+' is too long.');return s}
 export async function onboardHospital(db:Db,b:any,f?:typeof fetch){const name=required(b.hospitalName,'Hospital name');const email=required(b.adminEmail,'Admin email').toLowerCase().replace(/\s+/g,'');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new HttpError(400,'Admin email is invalid.');const pw=String(b.password||'');if(pw.length<10)throw new HttpError(400,'Password must be at least 10 characters.');const freeTrial=b.paid!==true;const requestedRaw=opt(b.planCode);if(freeTrial&&isContactSalesPlan(requestedRaw))throw new HttpError(403,'Customer Engagement is Contact Sales. There is no self-serve trial. Send a note from the onboarding page, or start a Clinic trial.',{contactSales:true,pricingPath:'/welcome#pricing'});const plan:PlanCode=freeTrial?trialPlanFromParam(requestedRaw):canonicalPlan(requestedRaw);const p=await db.query('select code from plans where code=$1 and (active or $2)',[plan,!freeTrial]);if(!p.rows[0])throw new HttpError(400,'Unknown plan.');if(freeTrial)await assertTrialAvailable(db,{...b,adminEmail:email,hospitalName:name});
  let code:string;if(opt(b.code)){code=slug(opt(b.code)!);if(code.length<3)throw new HttpError(400,'Hospital code must have at least 3 letters/digits.');const ex=await db.query('select 1 from hospitals where code=$1',[code]);if(ex.rows[0])throw new HttpError(409,'Hospital code '+code+' is taken. Choose another.')}else code=await generateHospitalCode(db,name)
- const gstin=opt(b.gstin);if(gstin&&!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin.toUpperCase()))throw new HttpError(400,'GSTIN format is invalid.')
- const h=(await db.query('insert into hospitals(name,code,address,gstin,uhid_prefix,contact_email,contact_phone) values($1,$2,$3,$4,$2,$5,$6) returning id,code',[name,code,opt(b.address),gstin?.toUpperCase()||null,email,opt(b.phone)])).rows[0]
+ const country=normCountry(b.country);const gstin=taxId(country,b.gstin)
+ const h=(await db.query('insert into hospitals(name,code,address,gstin,uhid_prefix,contact_email,contact_phone,country) values($1,$2,$3,$4,$2,$5,$6,$7) returning id,code',[name,code,opt(b.address),gstin,email,opt(b.phone),country])).rows[0]
  const adminName=required(b.adminName,'Admin name');const u=(await db.query("insert into users(hospital_id,email,full_name,role,password_hash,must_change_password) values($1,$2,$3,'admin',crypt($4,gen_salt('bf',10)),false) returning id",[h.id,email,adminName,pw])).rows[0]
  await db.query("insert into subscriptions(hospital_id,plan_code,status,trial_started_at,trial_ends_at,currency) values($1,$2,'trialing',now(),now()+make_interval(days=>$3::int),'INR')",[h.id,plan,TRIAL_DAYS()])
  if(freeTrial)await recordTrialClaim(db,h.id,{adminEmail:email,phone:b.phone,hospitalName:name,gstin:b.gstin})
  await audit(db,{hospitalId:h.id,userId:u.id,role:'admin'},'onboard','hospital',h.id,{plan,trialDays:TRIAL_DAYS(),freeTrial});const emailVerification=await applyNewUserVerification(db,{id:u.id,hospitalId:h.id,email,fullName:adminName},f);return {hospitalId:h.id,code:h.code,adminUserId:u.id,plan,trialDays:TRIAL_DAYS(),emailVerification}}
 /** PATCH semantics: only the keys sent are changed (an empty string clears a field); everything is validated before any write. */
 export async function updateSettings(db:Db,ctx:Ctx,b:any){requireRole(ctx,['admin']);b=b||{};const has=(k:string)=>b[k]!==undefined
- const gstin=opt(b.gstin)?.toUpperCase()||null;if(gstin&&!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin))throw new HttpError(400,'GSTIN format is invalid.')
+ const curC=(await db.query('select country from hospitals where id=$1',[ctx.hospitalId])).rows[0]?.country||'IN';const country=has('country')?normCountry(b.country):curC;const gstin=taxId(country,b.gstin)
  const pb=opt(b.pharmacyBilling);if(pb&&!['patient_bill','cash_sale'].includes(pb))throw new HttpError(400,'Pharmacy billing must be patient_bill or cash_sale.')
  const prefix=opt(b.uhidPrefix)?.toUpperCase()||null;if(prefix&&!/^[A-Z0-9]{2,10}$/.test(prefix))throw new HttpError(400,'UHID prefix: 2-10 letters/digits.')
  let fd:number|null=null;if(b.followupFreeDays!==undefined&&b.followupFreeDays!==''&&b.followupFreeDays!==null){fd=Number(b.followupFreeDays);if(!Number.isInteger(fd)||fd<0||fd>60)throw new HttpError(400,'Free follow-up window must be 0-60 days.')}
  const email=opt(b.contactEmail);if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new HttpError(400,'Contact email looks invalid.')
  const phone=opt(b.contactPhone);if(phone&&!/^[+0-9 ()-]{6,20}$/.test(phone))throw new HttpError(400,'Contact phone looks invalid.')
- const pin=opt(b.pincode);if(pin&&!/^\d{6}$/.test(pin))throw new HttpError(400,'PIN code must be 6 digits.')
+ const pin=opt(b.pincode);if(pin&&(country==='IN'?!/^\d{6}$/.test(pin):!/^[A-Z0-9 -]{3,10}$/i.test(pin)))throw new HttpError(400,country==='IN'?'PIN code must be 6 digits.':'Postal code looks invalid.')
  const wm=opt(b.workingMode);if(wm&&!['offline','live'].includes(wm))throw new HttpError(400,'Working mode must be offline or live.')
  const sets:string[]=[],vals:unknown[]=[ctx.hospitalId];const set=(col:string,v:unknown)=>{vals.push(v);sets.push(`${col}=$${vals.length}`)}
  if(opt(b.name))set('name',opt(b.name));if(has('address'))set('address',opt(b.address));if(has('gstin'))set('gstin',gstin);if(prefix)set('uhid_prefix',prefix);if(has('contactEmail'))set('contact_email',email);if(has('contactPhone'))set('contact_phone',phone)
- if(pb)set('pharmacy_billing',pb);if(fd!==null)set('followup_free_days',fd);if(has('legalName'))set('legal_name',opt(b.legalName));if(has('city'))set('city',opt(b.city));if(has('pincode'))set('pincode',pin);if(wm)set('offline_enabled',wm==='offline')
- const r=await db.query(`update hospitals set ${[...sets,'updated_at=now()'].join(',')} where id=$1 returning id,name,code,address,gstin,uhid_prefix,contact_email,contact_phone,logo_url,pharmacy_billing,followup_free_days,offline_enabled`,vals)
+ if(pb)set('pharmacy_billing',pb);if(fd!==null)set('followup_free_days',fd);if(has('legalName'))set('legal_name',opt(b.legalName));if(has('city'))set('city',opt(b.city));if(has('pincode'))set('pincode',pin);if(wm)set('offline_enabled',wm==='offline');if(has('country')&&country!==curC)set('country',country)
+ const r=await db.query(`update hospitals set ${[...sets,'updated_at=now()'].join(',')} where id=$1 returning id,name,code,address,gstin,uhid_prefix,contact_email,contact_phone,logo_url,pharmacy_billing,followup_free_days,offline_enabled,country`,vals)
  await audit(db,ctx,'update','hospital_settings',ctx.hospitalId,pb||wm?{...(pb?{pharmacyBilling:pb}:{}),...(wm?{workingMode:wm}:{})}:undefined);return r.rows[0]}
-export async function getSettings(db:Db,ctx:Ctx){const r=await db.query('select id,name,code,address,gstin,legal_name,city,pincode,coalesce(uhid_prefix,code) uhid_prefix,contact_email,contact_phone,logo_url,pharmacy_billing,followup_free_days,offline_enabled from hospitals where id=$1',[ctx.hospitalId]);if(ctx.role!=='admin')return {hospital:r.rows[0]} // plan, renewal and price list are the admin's business
+export async function getSettings(db:Db,ctx:Ctx){const r=await db.query('select id,name,code,address,gstin,legal_name,city,pincode,coalesce(uhid_prefix,code) uhid_prefix,contact_email,contact_phone,logo_url,pharmacy_billing,followup_free_days,offline_enabled,country from hospitals where id=$1',[ctx.hospitalId]);if(ctx.role!=='admin')return {hospital:r.rows[0]} // plan, renewal and price list are the admin's business
  return {hospital:r.rows[0],subscription:await getSubscription(db,ctx.hospitalId),plans:(await db.query('select * from plans where active order by sort')).rows}}
 export const ROLES_STAFF=['admin','reception','doctor','nurse','lab','pharmacy','billing'] as const
 /** Clinic (no "access" area): only doctor and front-desk users can be added or given. */

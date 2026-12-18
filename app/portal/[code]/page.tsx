@@ -1,10 +1,10 @@
 'use client'
 import TimeRoller from '@/components/TimeRoller';import {use,useEffect,useState} from 'react';import Dictate from '@/components/Dictate'
-import {withBase} from '@/lib/basePath'
+import {withBase} from '@/lib/basePath';import {money,setRegion} from '@/lib/region'
 const j=async(u:string,b?:any)=>{const r=await fetch(withBase(u),b?{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store',credentials:'include'});const x=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(x.error||'Something went wrong'),{status:r.status});return x}
 const when=(s:string)=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 const day=(s:string)=>new Date(s).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'})
-const inr=(n:number)=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})
+const inr=(n:number)=>money(n)
 const istDay=(o=0)=>new Date(Date.now()+330*60000+o*864e5).toISOString().slice(0,10)
 const TABS=[['home','Home'],['appts','Appointments'],['meds','Medicines'],['rx','Prescriptions'],['reports','Reports'],['bills','Bills']] as const
 function Login({code,onIn}:{code:string;onIn:()=>void}){const[m,setM]=useState(''),[otp,setOtp]=useState(''),[sent,setSent]=useState<any>(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false)
@@ -28,7 +28,7 @@ function Book({code,onDone}:{code:string;onDone:()=>void}){const[info,setInfo]=u
   <label>Reason (optional)<span className="dictRow"><input value={f.reason} onChange={e=>setF({...f,reason:e.target.value})}/><Dictate onText={t=>setF((x:any)=>({...x,reason:(x.reason?x.reason+' ':'')+t}))}/></span></label>
   <button className="primary full" disabled={busy||!f.at}>{busy?'Booking…':'Confirm booking'}</button></>}{err&&<p className="alert">{err}</p>}</form>}
 export default function Portal({params}:{params:Promise<{code:string}>}){const {code}=use(params);const[d,setD]=useState<any>(null),[auth,setAuth]=useState<'?'|'in'|'out'>('?'),[tab,setTab]=useState<string>('home'),[book,setBook]=useState(false),[err,setErr]=useState('')
- const load=()=>j('/api/portal/me').then(x=>{if(x.code&&x.code.toUpperCase()!==code.toUpperCase()){setAuth('out');return}setD(x);setAuth('in')}).catch(e=>{if(e.status===401)setAuth('out');else setErr(e.message)})
+ const load=()=>j('/api/portal/me').then(x=>{if(x.code&&x.code.toUpperCase()!==code.toUpperCase()){setAuth('out');return}setRegion(x.country||x.patient?.country);setD(x);setAuth('in')}).catch(e=>{if(e.status===401)setAuth('out');else setErr(e.message)})
  useEffect(()=>{load()},[])
  const act=async(b:any)=>{try{await j('/api/portal/action',b);load()}catch(e:any){setErr(e.message)}}
  if(auth==='?')return <main className="portal"><p className="muted">Loading…</p></main>

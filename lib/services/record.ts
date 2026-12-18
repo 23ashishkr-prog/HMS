@@ -24,7 +24,7 @@ export async function patientRecord(db:Db,ctx:Ctx,patientId:string){if(!['doctor
   ...files.rows.map((f:any)=>t(f.created_at,'report',`Report uploaded: ${f.title}`,f.verified_at?'Verified':'Awaiting verification',f.id)),
   ...prescriptions.map((r:any)=>t(r.created_at,'rx',`Prescription · ${r.items.length} item${r.items.length===1?'':'s'}`,r.items.slice(0,3).map((i:any)=>i.medicine_name).join(', '),r.id)),
   ...adm.rows.map((a:any)=>t(a.admitted_at,'ipd',`Admitted · ${a.ward||''} ${a.bed_no||''}`,a.reason||'',a.id)),...adm.rows.filter((a:any)=>a.discharged_at).map((a:any)=>t(a.discharged_at,'ipd',`Discharged · ${a.admission_no}`,a.discharge_diagnosis||'',a.id)),
-  ...bills.map((b:any)=>t(b.created_at,'bill',`Bill ${b.invoice_no}`,`₹${b.total.toFixed(2)} · ${b.due>0?'due ₹'+b.due.toFixed(2):'paid'}`,b.id))].sort((a,b)=>b.at.localeCompare(a.at))
+  ...bills.map((b:any)=>t(b.created_at,'bill',`Bill ${b.invoice_no}`,`${b.total.toFixed(2)} · ${b.due>0?'due '+b.due.toFixed(2):'paid'}`,b.id))].sort((a,b)=>b.at.localeCompare(a.at))
  const age=p.date_of_birth?Math.floor((Date.now()-new Date(p.date_of_birth).getTime())/31557600000):null
  await audit(db,ctx,'view_record','patient',patientId)
  return {patient:{id:p.id,uhid:p.uhid,full_name:p.full_name,gender:p.gender,age,date_of_birth:p.date_of_birth,mobile:p.mobile,email:p.email||null,blood_group:p.blood_group,address:p.address,allergies:p.allergies,abha:p.abha_number||p.abha_id||null,emergency_contact_name:p.emergency_contact_name,emergency_contact_phone:p.emergency_contact_phone,created_at:p.created_at},

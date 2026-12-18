@@ -42,7 +42,7 @@ export default function PayLink(){
    <p>Amount due <b>{inr(d.amountDue)}</b></p>
    <p><span className="pill">{d.status}</span></p>
    {d.online&&d.amountDue>=1&&<>
-    <label>Amount ₹<input value={amt} onChange={e=>setAmt(e.target.value)} inputMode="decimal" placeholder={String(d.amountDue)}/></label>
+    <label>Amount<input value={amt} onChange={e=>setAmt(e.target.value)} inputMode="decimal" placeholder={String(d.amountDue)}/></label>
     <p><button className="primary" disabled={busy} onClick={pay}>{busy?'Opening…':'Pay online'}</button></p>
    </>}
    {!d.online&&<p className="muted">Online payment is not available for this invoice. Please pay at the hospital desk.</p>}
