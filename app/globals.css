@@ -1634,3 +1634,12 @@ html body header.top button.mBrand:not(#_){text-align:left;background:transparen
 .qreg .idbox select{font-size:16px;min-height:44px}
 .qreg .idbox .qrow{grid-template-columns:1fr 1fr!important}.qreg .idbox .qrow button{min-height:48px;font-size:15px;border:1px solid var(--line,#cbd5e1)!important;border-radius:10px;background:#fff!important}
 .qreg .okNote{margin:0;color:#1d6b42}
+/* Two-column rows must not push inputs past the card on wide screens; the date-of-birth switch is a text link. */
+.qreg .qrow>*{min-width:0}.qreg .qform input,.qreg .qform select,.qreg .qform textarea{width:100%;max-width:100%;box-sizing:border-box}
+html body .qreg .qform button.linkBtn:not(#_){border:0!important;background:none!important;box-shadow:none!important;padding:0!important;min-height:0!important;color:var(--accent,#0f766e)!important;text-decoration:underline;text-underline-offset:3px}
+/* City and PIN stay side by side on phones; only very narrow screens stack them. */
+@media (max-width:380px){.qreg .qrow.qpair{grid-template-columns:1fr 1fr}}
+@media (max-width:330px){.qreg .qrow.qpair{grid-template-columns:1fr}}
+/* Gender buttons get the full row (they do not fit beside Age in a narrow card); a tablet gets a wider card. */
+.qreg .qrow.qga{grid-template-columns:1fr}
+@media (min-width:600px){.selfci.qreg{max-width:600px}.qreg .qrow.qga{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
