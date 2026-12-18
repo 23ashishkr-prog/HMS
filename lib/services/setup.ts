@@ -1,5 +1,6 @@
 /** Guided setup: progress checklist computed from live data + one-click sensible Indian defaults (idempotent upserts). */
 import {Ctx,Db,audit,requireRole} from './core'
+import {getSubscription} from './tenancy'
 export const DEFAULT_SERVICES:[string,string,string,number][]=[
  ['OPD','General consultation','consultation',500],['OPD-SPL','Specialist consultation','consultation',800],['OPD-FU','Follow-up consultation (within 7 days)','consultation',300],['OPD-EMR','Emergency consultation','consultation',1000],
  ['CBC','Complete blood count (CBC)','lab',350],['FBS','Blood sugar – fasting','lab',100],['PPBS','Blood sugar – post prandial','lab',100],['HBA1C','HbA1c','lab',550],['LFT','Liver function test','lab',700],['KFT','Kidney function test','lab',700],['LIPID','Lipid profile','lab',650],['TSH','Thyroid profile (T3, T4, TSH)','lab',600],['URINE-R','Urine routine','lab',150],['DENGUE','Dengue NS1 antigen','lab',600],['WIDAL','Widal test','lab',250],['MP','Malaria parasite (smear)','lab',200],
@@ -15,7 +16,7 @@ export async function setupStatus(db:Db,ctx:Ctx){requireRole(ctx,['admin']);cons
  (select count(*)::int from beds where hospital_id=$1 and active) beds,(select count(*)::int from medicines where hospital_id=$1) meds,
  (select count(*)::int from hospital_integrations where hospital_id=$1 and kind in('whatsapp','email') and status in('connected','configured')) integ,
  h.self_checkin_enabled or h.public_booking_enabled selfsvc from hospitals h where h.id=$1`,[h])).rows[0]
- const steps=[{id:'profile',title:'Hospital profile',detail:'Address, phone and GSTIN (if registered) print on invoices',done:!!(r.address&&r.phone),href:'/admin/settings?tab=hospital'},
+ let steps:any[]=[{id:'profile',title:'Hospital profile',detail:'Address, phone and GSTIN (if registered) print on invoices',done:!!(r.address&&r.phone),href:'/admin/settings?tab=hospital'},
   {id:'services',title:'Services & prices',detail:`${r.services} services (${r.consult} consultation)`,done:r.consult>0&&r.services>=5,href:'/admin/settings',defaults:'services'},
   {id:'departments',title:'Departments',detail:`${r.depts} departments`,done:r.depts>0,href:'/admin/import',defaults:'departments'},
   {id:'users',title:'Staff accounts',detail:`${r.roles} of 6 staff roles have a user`,done:r.roles>=3,href:'/admin/settings?tab=users'},
@@ -24,6 +25,11 @@ export async function setupStatus(db:Db,ctx:Ctx){requireRole(ctx,['admin']);cons
   {id:'pharmacy',title:'Medicines',detail:`${r.meds} medicines`,done:r.meds>0,href:'/admin/import',optional:true},
   {id:'integrations',title:'WhatsApp / e-mail',detail:r.integ?'connected':'not set up — patients get no messages',done:r.integ>0,href:'/admin/settings?tab=integrations'},
   {id:'selfservice',title:'QR check-in / online booking',detail:r.selfsvc?'on':'off',done:!!r.selfsvc,href:'/checkin-qr',optional:true}]
+ // Clinic: no wards or pharmacy, departments come from the defaults, and only doctor + front-desk accounts.
+ const mods:string[]|null=(await getSubscription(db,ctx.hospitalId))?.modules||null
+ if(mods&&!mods.includes('ipd'))steps=steps.filter(s=>s.id!=='beds');if(mods&&!mods.includes('pharmacy'))steps=steps.filter(s=>s.id!=='pharmacy')
+ if(mods&&!mods.includes('bulk'))steps=steps.map(s=>s.id==='departments'?{...s,href:'/admin/settings?tab=setup'}:s)
+ if(mods&&!mods.includes('access'))steps=steps.map(s=>s.id==='users'?{...s,detail:`${Math.min(r.roles,2)} of 2 staff roles (doctor, front desk) have a user`,done:r.doctors>0&&r.roles>=2}:s)
  const req=steps.filter(s=>!s.optional);return {steps,progress:Math.round(100*req.filter(s=>s.done).length/req.length),done:req.every(s=>s.done)}}
 export async function applyDefaults(db:Db,ctx:Ctx,what:string){requireRole(ctx,['admin']);const h=ctx.hospitalId;let n=0
  if(what==='services'||what==='all')for(const [code,name,cat,price] of DEFAULT_SERVICES){const r=await db.query('insert into service_catalog(hospital_id,code,name,category,price) values($1,$2,$3,$4,$5) on conflict(hospital_id,code) do nothing returning id',[h,code,name,cat,price]);n+=r.rows.length}
