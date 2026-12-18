@@ -7,9 +7,11 @@ import {freeSlots} from './patientcomms'
 import {enqueue} from './notify'
 import {istToUtc} from './schedule'
 import crypto from 'node:crypto'
+import {readIdImages,maskedId,docName,parseIdQr} from './idscan'
+import {chat,llmConfigured} from '../ai/llm'
 async function hosp(db:Db,code:string,key:string){const h=(await db.query('select id,name,code,self_checkin_enabled,checkin_key,country from hospitals where upper(code)=upper($1)',[String(code||'')])).rows[0];const a=Buffer.from(String(h?.checkin_key||'x')),b=Buffer.from(String(key||''));if(!h||!h.self_checkin_enabled||a.length!==b.length||!crypto.timingSafeEqual(a,b))throw new HttpError(404,'This check-in QR is not active. Please go to reception.');return h}
 const systemCtx=async(db:Db,hid:string):Promise<Ctx>=>{const u=(await db.query("select id from users where hospital_id=$1 and role='admin' and active order by created_at limit 1",[hid])).rows[0];if(!u)throw new HttpError(503,'Self check-in unavailable. Please go to reception.');return {hospitalId:hid,userId:u.id,role:'reception'}}
-export async function checkinInfo(db:Db,code:string,key:string){const h=await hosp(db,code,key);const d=(await doctorStatuses(db,h.id)).filter(x=>x.status!=='on_leave'&&x.online).map(x=>({id:x.id,full_name:x.full_name,available:x.status==='available'}));return {hospital:h.name,doctors:d}}
+export async function checkinInfo(db:Db,code:string,key:string){const h=await hosp(db,code,key);const d=(await doctorStatuses(db,h.id)).filter(x=>x.status!=='on_leave'&&x.online).map(x=>({id:x.id,full_name:x.full_name,available:x.status==='available'}));return {hospital:h.name,country:h.country||'IN',doctors:d}}
 /** Patient identifies with mobile + date of birth (or UHID). Max 5 failed tries per mobile per 15 min. */
 export async function selfCheckIn(db:Db,code:string,key:string,b:any){const h=await hosp(db,code,key);let mobile:string|null=null;try{mobile=normalizeMobile(b.mobile,h.country)}catch{};if(!mobile)throw new HttpError(400,'Enter your 10-digit mobile number.')
  const fails=(await db.query("select count(*)::int n from self_checkin_attempts where hospital_id=$1 and mobile=$2 and not ok and created_at>now()-interval '15 minutes'",[h.id,mobile])).rows[0].n;if(fails>=5)throw new HttpError(429,'Too many attempts. Please go to reception.')
@@ -49,6 +51,16 @@ const ageOf=(d:any)=>{if(!d)return null;const t=new Date(d);if(isNaN(t.getTime()
 async function guard(db:Db,hid:string,raw:unknown){let mobile:string|null=null;try{mobile=normalizeMobile(raw)}catch{};if(!mobile)throw new HttpError(400,'Enter your 10-digit mobile number.')
  const n=(await db.query("select count(*)::int n,count(*) filter (where mobile=$2 and not ok)::int f from self_checkin_attempts where hospital_id=$1 and created_at>now()-interval '15 minutes'",[hid,mobile])).rows[0]
  if(n.n>=300||n.f>=5)throw new HttpError(429,'Too many attempts. Please go to reception.');return mobile}
+/** QR form: read the patient's ID card photos (front, back or both on one page) and return the fields in English.
+ *  Needs the mobile first; at most 6 reads per mobile and 200 per hospital an hour. Photos are not stored. */
+export async function registerIdScan(db:Db,code:string,key:string,b:any,ai:(m:any[],o:any)=>Promise<{text:string}>=chat as any){const h=await hosp(db,code,key);const mobile=await guard(db,h.id,b?.mobile)
+ // The QR on the back of an Aadhaar (read on the phone) already holds the details in English: no AI needed.
+ if(b?.qr){const f=parseIdQr(String(b.qr));return {...f,docType:'aadhaar',docName:docName('aadhaar')}}
+ if(ai===(chat as any)&&!llmConfigured())throw new HttpError(503,'Card reading is not available. Please type your details.')
+ const n=(await db.query("select count(*)::int n,count(*) filter (where mobile=$2)::int m from id_scan_log where hospital_id=$1 and created_at>now()-interval '1 hour'",[h.id,mobile])).rows[0]
+ if(n.m>=6||n.n>=200)throw new HttpError(429,'Too many card reads. Please type your details.')
+ await db.query('insert into id_scan_log(hospital_id,mobile) values($1,$2)',[h.id,mobile])
+ return readIdImages(b?.images,b?.docType,ai as any)}
 /** Step 1 of the QR form: who is registered on this mobile? Only a masked name, gender and age are shown (no record details). */
 export async function registerLookup(db:Db,code:string,key:string,b:any){const h=await hosp(db,code,key);const mobile=await guard(db,h.id,b?.mobile)
  const rows=(await db.query('select id,full_name,gender,date_of_birth,allergies from patients where hospital_id=$1 and mobile=$2 order by created_at limit 6',[h.id,mobile])).rows
@@ -71,7 +83,10 @@ export async function quickRegister(db:Db,code:string,key:string,b:any){const h=
   const gender=['Male','Female','Other'].includes(b?.gender)?b.gender:null;if(!gender)throw new HttpError(400,'Choose your gender.')
   let dob=String(b?.dob||'').trim();if(!dob){const a=Number(b?.age);if(!Number.isFinite(a)||a<0||a>120||String(b?.age??'').trim()==='')throw new HttpError(400,'Enter your age in years.');const d=new Date();d.setFullYear(d.getFullYear()-Math.floor(a));dob=d.toISOString().slice(0,10)}
   if(!(await findDuplicates(db,h.id,{full_name:name,mobile,date_of_birth:null})).length)early=await pickDoctor()
-  const fields={fullName:name,mobile,gender,dateOfBirth:dob,allergies:allergies&&!NONE.test(allergies)?allergies:undefined}
+  const t=(v:any,max:number)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,max)||undefined
+  const idNo=maskedId(b?.idType,b?.idLast4)
+  const fields:any={fullName:name,mobile,gender,dateOfBirth:dob,allergies:allergies&&!NONE.test(allergies)?allergies:undefined,
+   address:t(b?.address,200),city:t(b?.city,60),state:t(b?.state,60),pincode:t(b?.pincode,10),idProofType:idNo?docName(b?.idType)||undefined:undefined,idProofNumber:idNo||undefined}
   try{const r:any=await registerPatient(db,ctx,fields);p={id:r.id,full_name:r.full_name,uhid:r.uhid};created=true;await db.query('update patients set provisional=true where id=$1',[p.id]).catch(()=>{})}
   catch(e:any){const dup=e?.status===409&&(e.extra?.duplicates as any[])?.[0];if(!dup)throw e;p={id:dup.id,full_name:dup.full_name,uhid:dup.uhid}}}
  const first=String(p.full_name).split(' ')[0]
