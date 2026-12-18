@@ -2,7 +2,7 @@ import {doctorStatuses,assertDoctorIn} from './doctorsched'
 /** Patient self-service: QR self check-in at the hospital and WhatsApp booking. Both are off until an admin enables them. */
 import {Ctx,Db,HttpError,audit,today} from './core'
 import {checkIn} from './opd'
-import {normalizeMobile} from './patients'
+import {normalizeMobile,registerPatient,findDuplicates} from './patients'
 import {freeSlots} from './patientcomms'
 import {enqueue} from './notify'
 import {istToUtc} from './schedule'
@@ -25,7 +25,7 @@ export async function selfCheckIn(db:Db,code:string,key:string,b:any){const h=aw
  const ahead=(await db.query("select count(*)::int n from doctor_queue where hospital_id=$1 and doctor_user_id=$2 and visit_date=$3 and status in ('waiting','called') and token_no<$4",[h.id,doctorId,day,r.token_no])).rows[0].n
  return {token:r.token_no,doctor:r.doctor,ahead,firstName:p.full_name.split(' ')[0],appointment:!!ap}}
 export async function selfServiceSettings(db:Db,ctx:Ctx,b?:any){if(b){if(ctx.role!=='admin')throw new HttpError(403,'Only admin can change this.');if(b.rotateKey)await db.query("update hospitals set checkin_key=encode(gen_random_bytes(12),'hex') where id=$1",[ctx.hospitalId]);await db.query('update hospitals set self_checkin_enabled=coalesce($2,self_checkin_enabled),whatsapp_booking_enabled=coalesce($3,whatsapp_booking_enabled),public_booking_enabled=coalesce($4,public_booking_enabled) where id=$1',[ctx.hospitalId,b.selfCheckin??null,b.whatsappBooking??null,b.publicBooking??null]);await audit(db,ctx,'self_service_settings','hospital',ctx.hospitalId,{selfCheckin:b.selfCheckin,whatsappBooking:b.whatsappBooking,publicBooking:b.publicBooking,rotated:!!b.rotateKey})}
- const h=(await db.query('select code,self_checkin_enabled,checkin_key,whatsapp_booking_enabled,public_booking_enabled from hospitals where id=$1',[ctx.hospitalId])).rows[0];return {publicBooking:h.public_booking_enabled,selfCheckin:h.self_checkin_enabled,whatsappBooking:h.whatsapp_booking_enabled,code:h.code,key:ctx.role==='admin'||ctx.role==='reception'?h.checkin_key:null}}
+ const h=(await db.query('select name,code,self_checkin_enabled,checkin_key,whatsapp_booking_enabled,public_booking_enabled from hospitals where id=$1',[ctx.hospitalId])).rows[0];return {hospital:h.name,publicBooking:h.public_booking_enabled,selfCheckin:h.self_checkin_enabled,whatsappBooking:h.whatsapp_booking_enabled,code:h.code,key:ctx.role==='admin'||ctx.role==='reception'?h.checkin_key:null}}
 const fmt=(d:Date)=>d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 /** WhatsApp "BOOK": offers next 3 free slots with the patient's usual doctor; tapping one books it (patient-initiated, so it is a real booking). */
 export async function whatsappBook(db:Db,pats:{id:string;hospital_id:string}[],text:string,payload:string,now=new Date()):Promise<string[]>{
@@ -42,3 +42,45 @@ export async function whatsappBook(db:Db,pats:{id:string;hospital_id:string}[],t
   if(!slots.length){await enqueue(db,{hospitalId:p.hospital_id,patientId:p.id,kind:'booking',body:'No free slots in the next 7 days. Please call reception.'});return ['book: none']}
   await enqueue(db,{hospitalId:p.hospital_id,patientId:p.id,kind:'booking',body:`Choose a time with ${doc.full_name}:`,buttons:slots.map(s=>({id:`BK:${doc.id}:${Math.round(s.getTime()/60000)}`,title:fmt(s).slice(0,20)}))});return ['book: offered '+slots.length]}
  return ['book: not enabled']}
+
+/* ---------- QR self-registration (same QR, key and on/off switch as self check-in) ---------- */
+const mask=(n:string)=>{const w=String(n||'').trim().split(/\s+/);return w[0]+(w.length>1?' '+w[w.length-1][0].toUpperCase()+'.':'')}
+const ageOf=(d:any)=>{if(!d)return null;const t=new Date(d);if(isNaN(t.getTime()))return null;return Math.floor((Date.now()-t.getTime())/3.15576e10)}
+async function guard(db:Db,hid:string,raw:unknown){let mobile:string|null=null;try{mobile=normalizeMobile(raw)}catch{};if(!mobile)throw new HttpError(400,'Enter your 10-digit mobile number.')
+ const n=(await db.query("select count(*)::int n,count(*) filter (where mobile=$2 and not ok)::int f from self_checkin_attempts where hospital_id=$1 and created_at>now()-interval '15 minutes'",[hid,mobile])).rows[0]
+ if(n.n>=300||n.f>=5)throw new HttpError(429,'Too many attempts. Please go to reception.');return mobile}
+/** Step 1 of the QR form: who is registered on this mobile? Only a masked name, gender and age are shown (no record details). */
+export async function registerLookup(db:Db,code:string,key:string,b:any){const h=await hosp(db,code,key);const mobile=await guard(db,h.id,b?.mobile)
+ const rows=(await db.query('select id,full_name,gender,date_of_birth,allergies from patients where hospital_id=$1 and mobile=$2 order by created_at limit 6',[h.id,mobile])).rows
+ await db.query('insert into self_checkin_attempts(hospital_id,mobile,ok) values($1,$2,true)',[h.id,mobile])
+ return {patients:rows.map((r:any)=>({id:r.id,name:mask(r.full_name),gender:r.gender||null,age:ageOf(r.date_of_birth),allergiesOnFile:!!String(r.allergies||'').trim()}))}}
+const NONE=/^(none|nil|no|na|n\/a|no known allergies|nka|nkda)\.?$/i
+/** Step 2: register (or reuse) the patient, put them in a doctor's queue and return the token. */
+export async function quickRegister(db:Db,code:string,key:string,b:any){const h=await hosp(db,code,key);const mobile=await guard(db,h.id,b?.mobile);const ctx=await systemCtx(db,h.id);const day=today()
+ const reason=String(b?.reason||'').trim().replace(/\s+/g,' ').slice(0,300);if(reason.length<2)throw new HttpError(400,'Tell us briefly why you are here today.')
+ const allergies=String(b?.allergies||'').trim().replace(/\s+/g,' ').slice(0,200)
+ /** Chosen doctor (must be in OPD now) or the available doctor with the shortest queue. */
+ const pickDoctor=async():Promise<string>=>{const want=String(b?.doctorId||'');if(want&&want!=='any'){await assertDoctorIn(db,h.id,want,'Please choose another doctor or "Any available doctor".');return want}
+  const avail=(await doctorStatuses(db,h.id)).filter(d=>d.status==='available'&&d.online);if(!avail.length)throw new HttpError(409,'No doctor is seeing patients right now. Please go to reception.')
+  const load=(await db.query("select doctor_user_id id,count(*)::int n from doctor_queue where hospital_id=$1 and visit_date=$2 and status in ('waiting','called') group by 1",[h.id,day])).rows;const n=(id:string)=>load.find((x:any)=>x.id===id)?.n||0
+  return avail.slice().sort((a,b)=>n(a.id)-n(b.id))[0].id}
+ let p:any,created=false,early:string|null=null
+ if(b?.patientId){p=(await db.query('select id,full_name,uhid,allergies from patients where id=$1 and hospital_id=$2 and mobile=$3',[String(b.patientId),h.id,mobile]).catch(()=>({rows:[]}))).rows[0];if(!p){await db.query('insert into self_checkin_attempts(hospital_id,mobile,ok) values($1,$2,false)',[h.id,mobile]);throw new HttpError(404,'We could not find that record. Please go to reception.')}
+  if(allergies&&!NONE.test(allergies)){const cur=String(p.allergies||'').trim();if(!cur.toLowerCase().includes(allergies.toLowerCase())){await db.query('update patients set allergies=$3,updated_at=now() where id=$1 and hospital_id=$2',[p.id,h.id,cur&&!NONE.test(cur)?cur+'; '+allergies:allergies]);await audit(db,ctx,'update','patient',p.id,{via:'qr_register',allergies:'added'})}}}
+ else{const name=String(b?.name||'').trim().replace(/\s+/g,' ');if(name.length<2||name.length>80)throw new HttpError(400,'Enter your full name.')
+  const gender=['Male','Female','Other'].includes(b?.gender)?b.gender:null;if(!gender)throw new HttpError(400,'Choose your gender.')
+  let dob=String(b?.dob||'').trim();if(!dob){const a=Number(b?.age);if(!Number.isFinite(a)||a<0||a>120||String(b?.age??'').trim()==='')throw new HttpError(400,'Enter your age in years.');const d=new Date();d.setFullYear(d.getFullYear()-Math.floor(a));dob=d.toISOString().slice(0,10)}
+  if(!(await findDuplicates(db,h.id,{full_name:name,mobile,date_of_birth:null})).length)early=await pickDoctor()
+  const fields={fullName:name,mobile,gender,dateOfBirth:dob,allergies:allergies&&!NONE.test(allergies)?allergies:undefined}
+  try{const r:any=await registerPatient(db,ctx,fields);p={id:r.id,full_name:r.full_name,uhid:r.uhid};created=true;await db.query('update patients set provisional=true where id=$1',[p.id]).catch(()=>{})}
+  catch(e:any){const dup=e?.status===409&&(e.extra?.duplicates as any[])?.[0];if(!dup)throw e;p={id:dup.id,full_name:dup.full_name,uhid:dup.uhid}}}
+ const first=String(p.full_name).split(' ')[0]
+ const q=(await db.query("select q.id,q.token_no,q.visit_reason,u.full_name doctor from doctor_queue q join users u on u.id=q.doctor_user_id where q.hospital_id=$1 and q.patient_id=$2 and q.visit_date=$3 and q.status<>'checked' order by q.checked_in_at desc limit 1",[h.id,p.id,day])).rows[0]
+ if(q){if(!q.visit_reason)await db.query('update doctor_queue set visit_reason=$2 where id=$1',[q.id,reason]);return {already:true,token:q.token_no,doctor:q.doctor,firstName:first,uhid:p.uhid,newPatient:created}}
+ const ap=(await db.query("select id,doctor_user_id from appointments where hospital_id=$1 and patient_id=$2 and status in ('scheduled','confirmed') and scheduled_at>=$3 and scheduled_at<$4 order by scheduled_at limit 1",[h.id,p.id,istToUtc(day,0),istToUtc(day,1440)])).rows[0]
+ const doctorId:string=ap?.doctor_user_id||early||await pickDoctor()
+ const r=await checkIn(db,ctx,{patientId:p.id,doctorId,appointmentId:ap?.id||null})
+ await db.query('update doctor_queue set visit_reason=$2,self_registered=true where id=$1',[r.id,reason])
+ await audit(db,ctx,'self_register','queue',r.id,{via:'qr',token:r.token_no,newPatient:created,appointment:!!ap})
+ const ahead=(await db.query("select count(*)::int n from doctor_queue where hospital_id=$1 and doctor_user_id=$2 and visit_date=$3 and status in ('waiting','called') and token_no<$4",[h.id,doctorId,day,r.token_no])).rows[0].n
+ return {token:r.token_no,doctor:r.doctor,ahead,firstName:first,uhid:p.uhid,newPatient:created,appointment:!!ap}}

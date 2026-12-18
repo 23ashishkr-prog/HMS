@@ -1,0 +1,3 @@
+import {NextResponse} from 'next/server';import {getDb} from '@/lib/db';import {fail,body} from '@/lib/api';import {registerLookup,quickRegister} from '@/lib/services/selfservice';import {Db} from '@/lib/services/core';export const runtime='nodejs';export const dynamic='force-dynamic'
+/** QR self-registration (public, keyed by the hospital's check-in QR). step "lookup" checks the mobile; otherwise registers and issues a token. */
+export async function POST(req:Request){try{const b:any=await body(req);const db=getDb() as unknown as Db;return NextResponse.json(b.step==='lookup'?await registerLookup(db,b.h,b.k,b):await quickRegister(db,b.h,b.k,b))}catch(e){return fail(e,{route:'/api/public/register'})}}
