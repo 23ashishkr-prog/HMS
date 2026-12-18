@@ -25,6 +25,7 @@ export async function discharge(db:Db,ctx:Ctx,id:string,b:any){requireRole(ctx,[
  const r=await db.query("update admissions set status='discharged',discharged_at=now(),discharge_summary=$2,discharge_diagnosis=$3,discharge_advice=$4,discharge_type=$5,discharge_condition=$6,discharge_treatment=$7,discharge_medications=$8,follow_up_date=$9,clearance_no=$10,discharge_override=$11 where id=$1 returning *",
   [id,summary,diagnosis,opt(b.advice),type,opt(b.condition),opt(b.treatment),JSON.stringify(medLines(b.medications)),/^\d{4}-\d{2}-\d{2}$/.test(b.followUpDate||'')?b.followUpDate:null,clr?.clearance_no||null,clr?null:override])
  await audit(db,ctx,clr?'discharge':'discharge_override','admission',id,{type,clearance:clr?.clearance_no||null,override:clr?null:override})
+ await (await import('./support')).onDischarge(db,ctx.hospitalId,id,ctx.userId) // bed cleaning task + stop the diet order
  const exp=Date.now()+90*86400e3;let links:{label:string;url:string}[]=[];try{links=[{label:'Discharge summary',url:summaryLink(id,exp)}]}catch{}
  await notifyStage(db,ctx.hospitalId,a.patient_id,'discharge',{type:'admission',id},'',links);await (await import('./abdm')).onClinicalEvent(db,ctx.hospitalId,a.patient_id);return r.rows[0]}
 export const summaryLink=(id:string,exp:number)=>`${appUrl()}/discharge/${id}?e=${exp}&s=${signLink(id,'discharge',exp)}`

@@ -1604,3 +1604,11 @@ html body header.top button.mBrand:not(#_){text-align:left;background:transparen
 .labTat{margin-top:12px}
 /* Phone: the floating help button must not sit on top of the last quick action (e.g. Bills) or the last row of a page. */
 @media (max-width:767px){html body .wQuick{padding-right:64px}html body main{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}}
+/* Operations screens (accounts, reports, store, equipment, support, referrals) */
+.opsPeriod{flex-wrap:wrap;align-items:flex-end;gap:8px}.opsPeriod label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--p-mut,#64748b)}
+.opsBars{display:flex;flex-direction:column;gap:8px;margin:8px 0}.opsBar{display:grid;grid-template-columns:minmax(120px,220px) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.opsBarLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.opsBarTrack{height:12px;border-radius:999px;background:rgba(16,65,118,.08);overflow:hidden}.opsBarTrack span{display:block;height:100%;border-radius:999px;background:var(--p-navy,#104176)}
+.opsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.opsGrid>.panel{margin:0}
+.dataTable td.num,.dataTable th.num{text-align:right;font-variant-numeric:tabular-nums}.dataTable tr.cancelled td{opacity:.5;text-decoration:line-through}
+.warnPill{background:#fff4e5!important;color:#8a4b00!important}.okPill{background:#e7f6ee!important;color:#1d6b42!important}
+@media (max-width:640px){.opsBar{grid-template-columns:100px 1fr auto}}

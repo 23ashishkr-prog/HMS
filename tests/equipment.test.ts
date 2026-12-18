@@ -1,0 +1,26 @@
+import {test} from 'node:test';import assert from 'node:assert/strict'
+import {freshDb,tenant} from './helpers'
+import {listEquipment,saveEquipment,openJob,updateJob,listJobs,dueDates} from '../lib/services/equipment'
+import {listExpenses} from '../lib/services/accounts'
+test('equipment: register, breakdown, repair cost to expenses, PM schedule',async()=>{const db=await freshDb();const {admin,mk}=await tenant(db,'Eq Hosp');const nurse=await mk('nurse','N E'),rec=await mk('reception','R E')
+ await assert.rejects(saveEquipment(db,nurse,{name:'Vent',assetTag:'V1'}),(e:any)=>e.status===403)
+ const v=await saveEquipment(db,admin,{name:'Ventilator',assetTag:'ICU-V1',department:'ICU',pmIntervalDays:90,lastPmOn:'2026-01-01',calibrationIntervalDays:365})
+ await assert.rejects(saveEquipment(db,admin,{name:'Other',assetTag:'ICU-V1'}),(e:any)=>e.status===409)
+ assert.equal(dueDates(v).nextPm,'2026-04-01')
+ let l=await listEquipment(db,nurse);assert.ok(l.equipment[0].alerts.includes('Maintenance overdue'))
+ await assert.rejects(listEquipment(db,rec),(e:any)=>e.status===403)
+ await assert.rejects(openJob(db,nurse,{equipmentId:v.id,kind:'preventive'}),(e:any)=>e.status===403)
+ await assert.rejects(openJob(db,nurse,{equipmentId:v.id}),(e:any)=>e.status===400)
+ const j=await openJob(db,nurse,{equipmentId:v.id,problem:'Alarm not working'});assert.equal(j.job_no,'EQJ-00001')
+ l=await listEquipment(db,admin);assert.equal(l.equipment[0].status,'under_repair')
+ await assert.rejects(updateJob(db,nurse,j.id,{status:'done'}),(e:any)=>e.status===403)
+ await assert.rejects(updateJob(db,admin,j.id,{status:'done'}),(e:any)=>e.status===400)
+ await updateJob(db,admin,j.id,{status:'done',workDone:'Replaced alarm board',doneBy:'Vendor',cost:2500,bookExpense:true,mode:'upi'})
+ l=await listEquipment(db,admin);assert.equal(l.equipment[0].status,'in_service')
+ const ex=await listExpenses(db,admin);assert.equal(ex.total,2500);assert.equal(ex.expenses[0].category,'Equipment maintenance');assert.equal(ex.expenses[0].source_type,'equipment')
+ await assert.rejects(updateJob(db,admin,j.id,{status:'cancelled'}),(e:any)=>e.status===409)
+ const pm=await openJob(db,admin,{equipmentId:v.id,kind:'preventive'});await updateJob(db,admin,pm.id,{status:'done',workDone:'Quarterly PM',doneOn:'2026-12-01'})
+ l=await listEquipment(db,admin);assert.equal(l.equipment[0].nextPm,'2027-03-01')
+ assert.equal((await listJobs(db,admin,{open:true})).jobs.length,0)
+ const o=await tenant(db,'Other Eq');assert.equal((await listEquipment(db,o.admin)).equipment.length,0);await assert.rejects(openJob(db,o.admin,{equipmentId:v.id,problem:'x'}),(e:any)=>e.status===404)
+})

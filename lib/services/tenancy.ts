@@ -5,7 +5,7 @@ import {assertTrialAvailable,recordTrialClaim} from './trialIdentity'
 import {RENEWAL_POLICY} from '../terms'
 import {applyNewUserVerification} from './emailverify'
 export {canonicalPlan,upgradeLabel}
-export const MODULES=['patients','appointments','queue','opd','billing','lab','pharmacy','ipd','insurance','audit','bulk','ai','engagement'] as const
+export const MODULES=['patients','appointments','queue','opd','billing','lab','pharmacy','ipd','insurance','audit','bulk','ai','engagement','accounts','referrals','equipment','support','store','reports'] as const
 export type Module=typeof MODULES[number]
 import {lifecycleView} from './lifecycle'
 import {envPaymentsConfigured,paymentsConfiguredAsync} from './platformGateway'

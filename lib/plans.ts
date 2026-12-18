@@ -7,7 +7,7 @@ export const PLAN_CODES=['clinic','basic','ai_engage','engage','engage_support']
 export type PlanCode=typeof PLAN_CODES[number]
 export type SellableCode=typeof SELLABLE_CODES[number]
 const CLINIC_MODULES=['patients','appointments','queue','opd'] as const
-const BASIC_MODULES=[...CLINIC_MODULES,'billing','lab','pharmacy','ipd','insurance','audit','bulk'] as const
+const BASIC_MODULES=[...CLINIC_MODULES,'billing','lab','pharmacy','ipd','insurance','audit','bulk','accounts','referrals','equipment','support','store','reports'] as const
 const ENGAGE_MODULES=[...BASIC_MODULES,'ai','engagement'] as const
 /** Monthly INR list, ex-GST. basic and ai_engage are grandfather prices, not on the picker. */
 export const PLAN_PRICE_INR={clinic:1989,basic:19999,ai_engage:49999,engage:49890,engage_support:89700} as const
